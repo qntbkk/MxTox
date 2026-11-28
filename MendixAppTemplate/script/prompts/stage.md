@@ -43,6 +43,20 @@ as ASSUMED with the rejected alternative, cost if wrong and how to reverse it.
 - Work in small, saved steps and keep docs/progress/RESUME.md current, so that if this run
   is interrupted (credit or rate limit) it can resume without redoing work.
 
+## MxTox harness (accuracy and team work)
+If `.icx/team.json` exists (project folder, or the task root two levels up), read it. It names the MxTox harness folder and the limit of agents
+that may work in parallel (`maxParallel`).
+- Accuracy gate: before stage 5 and after every module run
+  `node <harness>/bin/mxtox.mjs trace requirements tests` (exit 0 continue, 2 ask the human about the open
+  questions, 1 fix traceability first: every requirement id needs an acceptance criterion and test evidence).
+  Quote the verdict in docs/progress/RESUME.md. Never edit the checker or the requirement ids to pass it.
+- Team: in stages 5 and 6, when `maxParallel` > 1 and the model has two or more modules, run
+  `node <harness>/bin/mxtox.mjs lanes <maxParallel> <Module...>` and dispatch at most `maxParallel`
+  subagents at the same time, one per lane (see <harness>/prompts/orchestration.md). The domain model is built
+  first, a lane never writes another lane's module, a read-only reviewer subagent checks each finished module
+  against the acceptance criteria. All model writes still go through bin/exec.sh, one at a time.
+- Read `<harness>/prompts/accuracy-rules.md` once per stage.
+
 {{EXTERNAL}}
 ## Finish
 Run `{{TOOLKIT}}/bin/gate-check.sh . {{STAGE}}` and repair what belongs to this stage.
