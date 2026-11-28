@@ -31,6 +31,8 @@ export function release(root, kind, notes, { dryRun = false, mainBranch = 'main'
 }
 /** Try to push; never throws: the harness works offline and the reason is reported. */
 export function tryPush(root, mainBranch = 'main') {
-  try { git(root, 'push', 'origin', mainBranch, '--tags'); return { pushed: true }; }
+  // never prompt: a hidden credential dialog would hang the caller; offline work is fine, the reason is returned
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
+  try { execFileSync('git', ['-c', 'credential.interactive=never', 'push', 'origin', mainBranch, '--tags'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env, timeout: 60000 }); return { pushed: true }; }
   catch (e) { return { pushed: false, reason: String(e.stderr || e.message).split('\n').filter(Boolean).slice(-2).join(' ') }; }
 }

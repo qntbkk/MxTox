@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1 - 2026-11-28
+- tryPush never prompts for credentials and times out after 60 s
+
 ## 0.2.0 - 2026-11-28
 - Accuracy gate: requirement traceability check (trace)
 - Parallel lanes and PC-based agent limit
