@@ -1,0 +1,1 @@
+{ "name": "mxtox", "version": "1.0.0", "private": true, "type": "module", "description": "MxTox: agent harness for building Mendix apps accurately (AIAgent engine + MendixAppTemplate + harness gates)", "scripts": { "test": "node --test harness/tests/harness.test.mjs", "trace": "node harness/bin/mxtox.mjs trace" }, "engines": { "node": ">=18" } }

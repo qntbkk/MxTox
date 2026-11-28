@@ -1,0 +1,11 @@
+node_modules/
+.next/
+test-results/
+*.tsbuildinfo
+config.local.json
+harness/learn-data/
+**/e2e/.tmp/
+**/mxapps/*.mpr
+**/mxapps/*/
+.env
+*.dat

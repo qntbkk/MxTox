@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "targets": [
+    { "topic": "mendix microflows and domain model best practices", "priority": 1, "status": "open" },
+    { "topic": "mxcli commands and MDL syntax", "priority": 2, "status": "open" },
+    { "topic": "mendix page and widget patterns", "priority": 3, "status": "open" }
+  ],
+  "tokensPerSession": 20000
+}

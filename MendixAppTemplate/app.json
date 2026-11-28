@@ -1,0 +1,14 @@
+{
+  "app_name": "MyApp",
+  "mode": "guided",
+  "interview_mode": "assist",
+  "auto_start_stages": true,
+  "approve": "hard-gates",
+  "max_euro": 60,
+  "through": "6",
+  "package": true,
+  "run_app": true,
+  "model": "claude-sonnet-5-5",
+  "marketplace": true,
+  "custom_widgets": true
+}

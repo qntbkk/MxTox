@@ -1,0 +1,3 @@
+# harness/
+lib/ (trace, limits, learn, release) · bin/mxtox.mjs · prompts/ (accuracy-rules, orchestration) · skills/ · agent-template/ (structure copied into every new agent in C:/Bots) · tests/ · learn-data/ (runtime cache, git-ignored: seen.json, log.jsonl, proposals/).
+What was taken from mxcli-project-toolkit: hard gates with PASS/PENDING/FAIL, decision register, per-module review by a read-only agent, skill routing on demand. What is added: automatic requirement-to-acceptance-to-evidence trace, lane planning for parallel agents, approval-gated learning with a read cache, versioned releases.

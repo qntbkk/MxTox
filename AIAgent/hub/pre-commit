@@ -1,0 +1,12 @@
+#!/bin/sh
+# Benchmark gate: a commit that changes the template must not make the template less capable.
+# Installed into .git/hooks by hub/Install-Hooks.ps1. Bypass only consciously: git commit --no-verify
+if git diff --cached --name-only | grep -q '^AgentTemplate/'; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(git rev-parse --show-toplevel)/Benchmark.ps1" -Gate
+  status=$?
+  if [ $status -ne 0 ]; then
+    echo "Benchmark gate failed: the change makes previously passing cases fail. See the output above."
+    exit 1
+  fi
+fi
+exit 0

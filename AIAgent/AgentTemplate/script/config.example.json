@@ -1,0 +1,16 @@
+{
+    "api_base_url": "https://llm.sdc.siemens.cloud",
+    "auth_header": "auto",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "claude": "claude",
+    "bash": "C:/Program Files/Git/bin/bash.exe",
+    "python_dir": "",
+    "node_dir": "",
+    "altair_home": "",
+    "usd_to_eur": 0.87,
+    "price_usd_per_mtok": { "input": 2.0, "output": 10.0, "cache_write": 2.5, "cache_read": 0.1 },
+    "max_turns": 200,
+    "transient_retries": 2,
+    "notify_heartbeat_minutes": 30
+}

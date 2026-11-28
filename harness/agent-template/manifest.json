@@ -1,0 +1,10 @@
+{
+  "schema": 2,
+  "layout": {
+    "knowledge": "Reference material the agent learned, by area: mendix/, general/, domain/ (one markdown file per topic, front line = source + date)",
+    "brain": "What the agent experienced: notes.md (timeline), lessons/ (one file per mistake), skills/ (practised procedures), index.json (counts)",
+    "skills": "Skill packs this agent owns (SKILL.md per folder) - copied from the harness and extended by learning",
+    "learning": "targets.json (what to study + token budget), sessions/ (one file per study session), log.jsonl",
+    "cache": "Per task: prompt summary + outcome.json (feeds IQ and skill points)"
+  }
+}

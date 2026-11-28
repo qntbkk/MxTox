@@ -1,0 +1,43 @@
+/* Design tokens for MyApp.
+   The agent maps these to Atlas/SCSS variables in themesource/<module>/web/ (custom-variables.scss,
+   main.scss). Change the values; keep the names. Colours are an example palette. */
+:root {
+  /* brand */
+  --brand-primary: #009999;        /* main accent: buttons, links, active menu */
+  --brand-primary-dark: #00646e;
+  --brand-secondary: #000028;      /* header / sidebar background */
+  --brand-accent: #ec6602;         /* highlights, warnings that are not errors */
+
+  /* semantic */
+  --color-success: #01893a;
+  --color-warning: #e9c32a;
+  --color-danger: #d72339;
+  --color-info: #00bedc;
+
+  /* neutrals */
+  --bg-page: #f3f3f0;
+  --bg-card: #ffffff;
+  --text-primary: #000028;
+  --text-secondary: #4c4c68;
+  --border: #d9d9df;
+
+  /* typography */
+  --font-family: "Segoe UI", Arial, sans-serif;
+  --font-size-base: 14px;
+  --font-size-h1: 28px;
+  --font-size-h2: 20px;
+  --font-weight-bold: 600;
+
+  /* shape and spacing */
+  --radius: 4px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --shadow-card: 0 1px 3px rgba(0, 0, 40, .12);
+}
+
+/* Component rules the agent should reproduce */
+.card { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: var(--space-3); }
+.badge-status-new { background: var(--color-info); color: #fff; }
+.badge-status-closed { background: var(--text-secondary); color: #fff; }
