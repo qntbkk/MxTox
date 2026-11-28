@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { Ledger } from '../lib/ledger.mjs';
+import { lintTree } from '../lib/lint.mjs';
+import { checkMatrix, parseMatrix } from '../lib/matrix.mjs';
+import { stampReview, checkReview } from '../lib/review.mjs';
+import { runGate, renderFeedback, layout } from '../lib/gate.mjs';
+import { execModel } from '../lib/mdlexec.mjs';
+import { updateMxcli, assetName } from '../lib/mxcli.mjs';
+import { watchSources } from '../lib/watch.mjs';
+import { syncHarness } from '../lib/sync.mjs';
+import { LearnStore } from '../lib/learn.mjs';
+
+const harnessDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `mxtox-${n}-`));
+const put = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
+const PLAN = 'Plan: build the importer, test it with real CSV files, document it. '.repeat(8);
+const traceRow = (id, acc, model, tst) => `| ${id} | text | ${acc} | ${model} | ${tst} |\n`;
+const HEAD = '| Req | Requirement | Acceptance | Model | Test |\n|---|---|---|---|---|\n';
+
+function generic({ model = 'workspace/src/app.py', tst = 'workspace/tests/test_app.py::test_REQ_01' } = {}) {
+  const d = tmp('gen');
+  put(path.join(d, 'memory/PLAN.md'), PLAN);
+  put(path.join(d, 'memory/TRACE.md'), HEAD + traceRow('REQ-01', 'Given 3 bad rows the report lists exactly 3 rejects', model, tst));
+  put(path.join(d, 'workspace/src/app.py'), 'def run():\n    return 1\n');
+  put(path.join(d, 'workspace/tests/test_app.py'), 'def test_REQ_01():\n    assert True\n');
+  put(path.join(d, 'workspace/requirements.txt'), 'pytest==8.0.0\n');
+  put(path.join(d, 'DELIVERY.md'), 'Delivery. '.repeat(40)); put(path.join(d, 'START.ps1'), '# start');
+  return d;
+}
+const review = (d, over = {}) => { const L = layout(d, 'generic'); return stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer: 'mxtox-delivery-reviewer', verdict: 'PASS', coverage: 'complete', blockers: 0, ...over }); };
+
+test('ledger: defect needs a regression test to close; summary counts rework', () => {
+  const l = new Ledger(path.join(tmp('led'), 'l.jsonl'));
+  const id = l.openDefect({ text: 'crash on empty file', severity: 'high' });
+  assert.equal(l.openDefects().length, 1);
+  assert.throws(() => l.closeDefect(id, { fix: 'x' }), /regression test/);
+  l.closeDefect(id, { fix: 'guard', test: 'tests/t.py::test_empty' }); assert.equal(l.openDefects().length, 0);
+  assert.throws(() => l.openDefect({ text: 'x', severity: 'nope' }), /severity/);
+  l.add({ type: 'gate', stage: 'B', status: 'FAIL', rules: ['SEC001'] }); l.add({ type: 'gate', stage: 'B', status: 'PASS', rules: [] });
+  const s = l.summary(); assert.equal(s.gateRuns, 2); assert.equal(s.reworkRate, 0.5); assert.equal(s.perStage.B.firstPass, false); assert.equal(s.defects.closed, 1);
+});
+
+test('matrix: plan/build/full levels, vague acceptance, missing files and names', () => {
+  const d = generic(); const L = layout(d, 'generic');
+  assert.equal(checkMatrix(L.trace, { level: 'full', roots: L.roots }).findings.length, 0);
+  put(L.trace, HEAD + traceRow('REQ-01', 'works', '-', '-'));
+  const plan = checkMatrix(L.trace, { level: 'plan', roots: L.roots }).findings; assert.deepEqual(plan.map(f => f.rule), ['TRACE006']);
+  put(L.trace, HEAD + traceRow('REQ-01', 'Given 3 bad rows the report lists exactly 3 rejects', 'workspace/src/missing.py', 'workspace/tests/test_app.py::test_nope'));
+  const full = checkMatrix(L.trace, { level: 'full', roots: L.roots }).findings; assert.deepEqual(full.map(f => f.rule), ['TRACE007', 'TRACE008']);
+  assert.match(full[1].message, /not found in/);
+  assert.equal(checkMatrix(path.join(d, 'nothing.md'), {}).findings[0].rule, 'TRACE000');
+  assert.equal(parseMatrix('no table').hasHeader, false);
+});
+
+test('matrix: Mendix qualified element names resolve against model sources', () => {
+  const d = tmp('mx'); put(path.join(d, 'docs/progress/TRACE.md'), HEAD + traceRow('REQ-01', 'Given a new order the status is Open', 'Orders.Order', 'tests/acc.mjs::AC-01'));
+  put(path.join(d, 'mdl/orders.mdl'), 'create entity Orders.Order (Status: String);'); put(path.join(d, 'tests/acc.mjs'), '// AC-01');
+  const L = layout(d, 'mendix'); assert.equal(checkMatrix(L.trace, { level: 'full', roots: L.roots, modelDirs: [d] }).findings.length, 0);
+  put(path.join(d, 'mdl/orders.mdl'), 'nothing'); assert.equal(checkMatrix(L.trace, { level: 'full', roots: L.roots, modelDirs: [d] }).findings[0].rule, 'TRACE007');
+});
+
+test('lint: secrets, user paths, unpinned deps, delivered doc placeholders, Mendix user texts, ignore marker', () => {
+  const d = tmp('lint');
+  put(path.join(d, 'a.py'), `KEY = "sk-ant-${'a'.repeat(30)}"\nPATH = "C:\\Users\\bob\\data"\npassword = "changeme-now"\nx = 'password="Sup3rS3cret!"'  # mxtox-lint-ignore\n`);
+  put(path.join(d, 'requirements.txt'), 'requests\npandas==2.0.0\n');
+  put(path.join(d, 'DELIVERY.md'), 'See {{THING}} and TODO'); put(path.join(d, 'm.mdl'), "create page P (caption: 'Stage 3 - BR-10 orders', title: 'Due 12/10/2026');");
+  const f = lintTree(d, { type: 'generic' }); const rules = f.map(x => x.rule).sort();
+  assert.deepEqual(rules, ['DEP002', 'DOC001', 'DOC002', 'PATH001', 'SEC001', 'TXT001', 'TXT002']);
+  assert.equal(lintTree(d, { type: 'mendix' }).some(x => x.rule === 'DEP002'), false);
+  assert.equal(lintTree(d, { type: 'mendix', include: ['DELIVERY.md'] }).length, 2);
+});
+
+test('review: stamp passes, later change makes it stale, hand-written PASS is rejected', () => {
+  const d = generic(); const L = layout(d, 'generic'); const chk = () => checkReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs });
+  assert.equal(chk()[0].rule, 'REV000'); review(d); assert.equal(chk().length, 0);
+  put(path.join(d, 'workspace/src/app.py'), 'def run():\n    return 2\n'); assert.deepEqual(chk().map(f => f.rule), ['REV006']);
+  put(L.review, 'Reviewer: me\nVerdict: PASS\nCoverage: complete\nBlockers: 0\n'); assert.deepEqual(chk().map(f => f.rule), ['REV005', 'REV006']);
+  review(d, { verdict: 'FAIL', blockers: 2 }); assert.deepEqual(chk().map(f => f.rule), ['REV002', 'REV004']);
+  assert.throws(() => review(d, { reviewer: '' }), /reviewer/);
+});
+
+test('gate generic: P fails then passes, attempts are counted, TBD is PENDING', () => {
+  const d = tmp('gp'); const r1 = runGate({ root: d, stage: 'P', type: 'generic' });
+  assert.equal(r1.status, 'FAIL'); assert.equal(r1.attempt, 1); assert.ok(r1.findings.some(f => f.rule === 'ART001'));
+  assert.equal(runGate({ root: d, stage: 'P', type: 'generic' }).attempt, 2);
+  assert.match(renderFeedback(r1), /attempt 1 of 3/);
+  put(path.join(d, 'memory/PLAN.md'), PLAN); put(path.join(d, 'memory/TRACE.md'), HEAD + traceRow('REQ-01', 'Given 3 bad rows the report lists exactly 3 rejects', '-', '-'));
+  const ok = runGate({ root: d, stage: 'P', type: 'generic' }); assert.equal(ok.status, 'PASS'); assert.equal(ok.attempt, 0);
+  put(path.join(d, 'memory/PLAN.md'), PLAN + ' Which format? TBD'); assert.equal(runGate({ root: d, stage: 'P', type: 'generic' }).status, 'PENDING');
+  assert.ok(fs.existsSync(path.join(d, '.agent/gates/stage-P.json')));
+  assert.equal(new Ledger(path.join(d, '.agent/ledger.jsonl')).summary().perStage.P.runs, 4);
+});
+
+test('gate generic: B and V need real model/test links, clean lint, fresh review, no open defect', () => {
+  const d = generic(); assert.equal(runGate({ root: d, stage: 'B', type: 'generic' }).status, 'PASS');
+  const v1 = runGate({ root: d, stage: 'V', type: 'generic' }); assert.equal(v1.status, 'FAIL'); assert.deepEqual(v1.findings.map(f => f.rule), ['REV000']);
+  review(d); assert.equal(runGate({ root: d, stage: 'V', type: 'generic' }).status, 'PASS');
+  const lg = new Ledger(path.join(d, '.agent/ledger.jsonl')); const id = lg.openDefect({ text: 'bad rounding', severity: 'blocker' });
+  assert.ok(runGate({ root: d, stage: 'V', type: 'generic' }).findings.some(f => f.rule === 'DEF001'));
+  lg.closeDefect(id, { test: 'workspace/tests/test_app.py' }); assert.equal(runGate({ root: d, stage: 'V', type: 'generic' }).status, 'PASS');
+  put(path.join(d, 'workspace/leak.py'), `T = "ghp_${'b'.repeat(36)}"\n`);
+  const lint = runGate({ root: d, stage: 'B', type: 'generic' }); assert.equal(lint.status, 'FAIL'); assert.equal(lint.findings[0].rule, 'SEC001');
+  fs.rmSync(path.join(d, 'workspace/leak.py')); put(path.join(d, 'START.ps1'), '# start'); fs.rmSync(path.join(d, 'START.ps1'));
+  assert.ok(runGate({ root: d, stage: 'V', type: 'generic' }).findings.some(f => f.rule === 'DLV001'));
+});
+
+test('gate generic: rounds (E4) need trace, fresh review; U and G artefacts', () => {
+  const d = generic(); const r = runGate({ root: d, stage: 'E4', type: 'generic' }); assert.equal(r.status, 'FAIL'); assert.equal(r.findings[0].rule, 'REV000');
+  review(d); assert.equal(runGate({ root: d, stage: 'E4', type: 'generic' }).status, 'PASS');
+  assert.equal(runGate({ root: d, stage: 'U', type: 'generic' }).findings[0].rule, 'UI001');
+  put(path.join(d, 'screens/run-1/manifest.json'), '{}'); put(path.join(d, 'screens/run-1/a.png'), 'x'); assert.equal(runGate({ root: d, stage: 'U', type: 'generic' }).status, 'PASS');
+  assert.equal(runGate({ root: d, stage: 'G', type: 'generic' }).status, 'FAIL');
+  put(path.join(d, 'USER-GUIDE.md'), 'Guide. '.repeat(100)); put(path.join(d, 'release/FINAL-TEST.md'), '# Final\nResult: 5 PASS, 0 FAIL\n'); put(path.join(d, 'release/RELEASE-NOTES.md'), 'Release notes for this version of the product.' + ' x'.repeat(20));
+  assert.equal(runGate({ root: d, stage: 'G', type: 'generic' }).status, 'PASS');
+  assert.equal(runGate({ root: d, stage: 'ZZ', type: 'generic' }).findings[0].rule, 'GATE000');
+});
+
+test('gate mendix: handover, build plan, exec ledger, acceptance report, review', () => {
+  const d = tmp('gm'); const stage = (id) => runGate({ root: d, stage: id, type: 'mendix' });
+  assert.equal(stage('P').status, 'FAIL'); put(path.join(d, 'source/requirements.md'), 'x'); put(path.join(d, 'docs/progress/stage-P.md'), 'Kickoff notes. '.repeat(20)); assert.equal(stage('P').status, 'PASS');
+  put(path.join(d, 'docs/progress/stage-1.md'), 'Analysis. '.repeat(30) + 'Open: ???'); assert.equal(stage('1').status, 'PENDING');
+  put(path.join(d, 'docs/progress/TRACE.md'), HEAD + traceRow('REQ-01', 'Given a new order the status is Open', 'Orders.Order', 'tests/acc.mjs::AC-01'));
+  put(path.join(d, 'docs/progress/stage-4.md'), 'Plan. '.repeat(50)); assert.ok(stage('4').findings.some(f => f.rule === 'PLAN001'));
+  put(path.join(d, 'docs/progress/build-plan.md'), '## Module: Orders\n'); assert.equal(stage('4').status, 'PASS');
+  put(path.join(d, 'mdl/o.mdl'), 'create entity Orders.Order;'); put(path.join(d, 'tests/acc.mjs'), '// AC-01'); put(path.join(d, 'docs/progress/stage-5.md'), 'Build. '.repeat(50));
+  const s5 = stage('5'); assert.deepEqual(s5.findings.map(f => f.rule), ['EXEC001', 'REV000']);
+  new Ledger(path.join(d, '.icx/ledger.jsonl')).add({ type: 'exec', ok: true, script: 'a.mdl' });
+  const L = layout(d, 'mendix'); stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer: 'r', verdict: 'PASS' });
+  assert.equal(stage('5').status, 'PASS');
+  put(path.join(d, 'docs/progress/stage-6.md'), 'Test. '.repeat(50));
+  assert.equal(stage('6').findings[0].rule, 'TEST001');
+  put(path.join(d, 'tests/results/acceptance.xml'), '<testsuite>' + '<testcase name="AC-01"/>'.repeat(3) + '<testcase name="x"><skipped/></testcase></testsuite>');
+  assert.equal(runGate({ root: d, stage: '6', type: 'mendix', minTests: 5 }).findings[0].rule, 'TEST003');
+  assert.equal(runGate({ root: d, stage: '6', type: 'mendix', minTests: 3 }).status, 'PASS');
+  put(path.join(d, 'tests/results/acceptance.xml'), '<testsuite><testcase name="a"><failure/></testcase></testsuite>');
+  assert.ok(runGate({ root: d, stage: '6', type: 'mendix', minTests: 1 }).findings.some(f => f.rule === 'TEST002'));
+});
+
+test('gate mendix: mxcli lint problems fail the gate (injected runner)', () => {
+  const d = tmp('gl'); put(path.join(d, 'a.mpr'), 'x'); put(path.join(d, 'docs/progress/stage-M.md'), 'x'); put(path.join(d, 'docs/progress/TRACE.md'), HEAD + traceRow('REQ-01', 'Given a new order the status is Open', 'x', 'y'));
+  put(path.join(d, 'docs/progress/stage-5.md'), 'Build. '.repeat(50)); new Ledger(path.join(d, '.icx/ledger.jsonl')).add({ type: 'exec', ok: true });
+  const bad = runGate({ root: d, stage: '5', type: 'mendix', mxcli: 'mxcli', run: () => ({ code: 1, out: 'SEC001 error: entity without access rule' }) });
+  assert.ok(bad.findings.some(f => f.rule === 'MXL001' && /SEC001/.test(f.message)));
+});
+
+test('exec: check failure exit 4 leaves the model alone, lint errors exit 5, success 0; all recorded', () => {
+  const d = tmp('ex'); put(path.join(d, 'app.mpr'), 'x'); put(path.join(d, 's.mdl'), 'create entity A.B;'); const fakeExe = path.join(d, 'mxcli.exe'); put(fakeExe, 'x');
+  const calls = []; const mk = (map) => (exe, args) => { calls.push(args[0]); return map[args[0]] || { code: 0, out: '' }; };
+  let r = execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: fakeExe, run: mk({ check: { code: 1, out: 'syntax error' } }) });
+  assert.equal(r.code, 4); assert.deepEqual(calls, ['check']);
+  calls.length = 0; r = execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: fakeExe, run: mk({ lint: { code: 1, out: 'MPR001 error: bad name' } }) });
+  assert.equal(r.code, 5); assert.deepEqual(calls, ['check', 'exec', 'lint']);
+  r = execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: fakeExe, run: mk({}) }); assert.equal(r.code, 0);
+  assert.equal(execModel({ project: d, script: path.join(d, 'nope.mdl'), mxcli: fakeExe, run: mk({}) }).code, 6);
+  const ev = new Ledger(path.join(d, '.icx/ledger.jsonl')).all().filter(e => e.type === 'exec'); assert.deepEqual(ev.map(e => e.ok), [false, false, true, false]);
+});
+
+test('mxcli update: verified install, hash mismatch rejected, throttle, offline fallback', async () => {
+  const bin = Buffer.from('fake-mxcli-binary'); const digest = 'sha256:' + crypto.createHash('sha256').update(bin).digest('hex');
+  const mkFetch = (d) => async (url) => url.includes('/releases/latest')
+    ? { ok: true, json: async () => ({ tag_name: 'v9.1.0', assets: [{ name: assetName(), digest: d, browser_download_url: 'https://dl/x' }] }) }
+    : { ok: true, arrayBuffer: async () => bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length) };
+  const gitFn = () => '';
+  const dir = tmp('mxu'); let r = await updateMxcli({ dir, fetchFn: mkFetch(digest), gitFn });
+  assert.equal(r.ok, true); assert.equal(r.updated, true); assert.equal(r.version, 'v9.1.0'); assert.ok(fs.existsSync(r.exe)); assert.equal(r.source, 'cloned');
+  const again = await updateMxcli({ dir, fetchFn: mkFetch(digest), gitFn }); assert.match(again.notes[0], /checked less than/);
+  const off = await updateMxcli({ dir, force: true, fetchFn: async () => { throw new Error('offline'); }, gitFn: () => { throw new Error('no net'); } });
+  assert.equal(off.ok, true); assert.equal(off.exe, r.exe); assert.ok(off.notes.some(n => /offline/.test(n)));
+  const dir2 = tmp('mxu2'); const bad = await updateMxcli({ dir: dir2, fetchFn: mkFetch('sha256:' + '0'.repeat(64)), gitFn });
+  assert.equal(bad.ok, false); assert.ok(bad.notes.some(n => /mismatch/.test(n)));
+  const nodig = await updateMxcli({ dir: tmp('mxu3'), fetchFn: mkFetch(''), gitFn }); assert.equal(nodig.ok, false); assert.ok(nodig.notes.some(n => /digest/.test(n)));
+});
+
+test('watch: first run stores a baseline, a new upstream commit becomes a pending proposal', async () => {
+  const store = new LearnStore(tmp('wt')); let sha = 'a'.repeat(40);
+  const fetchFn = async (url) => url.includes('/compare/') ? { ok: true, json: async () => ({ total_commits: 3, files: [{ filename: 'bin/new-gate.sh' }, { filename: 'skills/x.md' }] }) } : { ok: true, json: async () => ({ sha }) };
+  const src = [{ id: 'tk', repo: 'o/tk', branch: 'main', why: 'why', licence: 'none' }];
+  let r = await watchSources({ store, sources: src, fetchFn }); assert.equal(r.proposals.length, 0); assert.equal(r.changed, 1);
+  r = await watchSources({ store, sources: src, fetchFn }); assert.equal(r.changed, 0);
+  sha = 'b'.repeat(40); r = await watchSources({ store, sources: src, fetchFn });
+  assert.equal(r.proposals.length, 1); const p = store.proposals()[0]; assert.equal(p.status, 'pending'); assert.match(p.summary, /3 new commit/); assert.match(p.excerpt, /new-gate\.sh/);
+  r = await watchSources({ store, sources: src, fetchFn: async () => ({ ok: false, status: 403 }) }); assert.match(r.errors[0], /403/);
+});
+
+test('sync: installs only mxtox-* agents and skills, resolves every placeholder, Mendix-only files stay out of generic', () => {
+  const t = tmp('sy'); put(path.join(t, '.claude/agents/own.md'), 'mine');
+  const files = syncHarness({ harnessDir, target: t, type: 'generic', version: '9.9.9' });
+  assert.ok(files.includes('.claude/agents/mxtox-delivery-reviewer.md')); assert.ok(files.includes('.claude/skills/mxtox-stage-plan/SKILL.md'));
+  assert.ok(!files.some(f => /mendix/.test(f))); assert.equal(fs.readFileSync(path.join(t, '.claude/agents/own.md'), 'utf8'), 'mine');
+  const txt = fs.readFileSync(path.join(t, '.claude/agents/mxtox-delivery-reviewer.md'), 'utf8'); assert.ok(!/\{\{/.test(txt)); assert.match(txt, /memory\/TRACE\.md/); assert.match(txt, /node ".*mxtox\.mjs"/);
+  const m = tmp('sym'); const mf = syncHarness({ harnessDir, target: m, type: 'mendix' }); assert.ok(mf.includes('.claude/agents/mxtox-mendix-model-reviewer.md'));
+  assert.match(fs.readFileSync(path.join(m, '.claude/agents/mxtox-delivery-reviewer.md'), 'utf8'), /docs\/progress\/TRACE\.md/);
+  const bad = tmp('syb'); const hd = tmp('hd'); put(path.join(hd, 'agents/mxtox-x.md'), 'hello {{NOPE}}');
+  assert.throws(() => syncHarness({ harnessDir: hd, target: bad }), /unresolved placeholders/);
+});
+
+test('CLI: gate exit codes and feedback text; defect-close refuses without a test', () => {
+  const cli = path.join(harnessDir, 'bin/mxtox.mjs'); const d = generic();
+  const run = (...a) => { try { return { code: 0, out: execFileSync('node', [cli, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
+  assert.equal(run('gate', 'B', '--root', d).code, 0);
+  const f = run('gate', 'V', '--root', d, '--feedback'); assert.equal(f.code, 1); assert.match(f.out, /did not pass \(attempt 1 of 3\)/);
+  const o = run('defect-open', '--root', d, '--text', 'boom', '--severity', 'high'); assert.match(o.out, /DEF-001/);
+  assert.equal(run('defect-close', 'DEF-001', '--root', d).code, 64); assert.equal(run('defect-close', 'DEF-001', '--root', d, '--test', 'workspace/tests/test_app.py').code, 0);
+  assert.equal(run('review-stamp', '--root', d, '--reviewer', 'r', '--verdict', 'PASS').code, 0); assert.equal(run('gate', 'V', '--root', d).code, 0);
+  assert.equal(run('trace-matrix', '--root', d).code, 0); assert.match(run('ledger', '--root', d).out, /reworkRate/);
+});
+
+test('BOM: files written by Windows PowerShell (UTF-8 with BOM) are read correctly', () => {
+  const BOM = String.fromCharCode(0xFEFF); const d = generic(); const L = layout(d, 'generic');
+  put(L.trace, BOM + HEAD + traceRow('REQ-01', 'Given 3 bad rows the report lists exactly 3 rejects', 'workspace/src/app.py', 'workspace/tests/test_app.py::test_REQ_01'));
+  assert.equal(checkMatrix(L.trace, { level: 'full', roots: L.roots }).findings.length, 0);
+  put(path.join(d, 'screens/run-1/manifest.json'), BOM + '[{"file":"a.png"}]'); put(path.join(d, 'screens/run-1/a.png'), 'x');
+  assert.equal(runGate({ root: d, stage: 'U', type: 'generic' }).status, 'PASS');
+});

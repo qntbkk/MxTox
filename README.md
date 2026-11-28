@@ -20,3 +20,18 @@ node harness/bin/mxtox.mjs release <major|minor|patch> [--dry] "note"
 npm test
 ```
 Update rule: every harness change = a version bump through `release`, merged to `main`. Learning proposals are never applied without the operator's approval.
+
+## Since 0.4.0: one process for every task type
+MxTox is the single process: the engine (MxAgentic) runs the stage gates **in code**; a stage cannot be approved until its gate is PASS. Failed gates go back to the agent up to 3 times, open questions go to the operator, and there is no waiver. The same gates serve generic tasks (plan, build, verify, UI, guide, rounds) and Mendix apps (stages P, 0-6, rounds, manual, hand-over; plus `mxcli lint`, the `exec` ledger and the acceptance-test run).
+
+| Part | Where | What |
+|---|---|---|
+| Gates | `harness/lib/gate.mjs` | per stage and task type; verdicts PASS / FAIL / PENDING; every run is recorded |
+| Lint | `harness/lib/lint.mjs` | secrets, user-profile paths, unpinned dependencies, unfilled placeholders and TODOs in delivered docs, build words and typed dates in Mendix user texts |
+| Trace | `harness/lib/matrix.mjs` | requirement -> acceptance -> model -> test; Model and Test cells must resolve to real files, names or model elements |
+| Review gate | `harness/lib/review.mjs` | read-only reviewer stamps SHA-256 hashes of the trace and the deliverables; any later change makes the review stale |
+| Defects and rework | `harness/lib/ledger.mjs` | append-only ledger: defects need a regression test to close; gate attempts give the rework rate per stage |
+| Subagents and stage skills | `harness/agents`, `harness/skills/mxtox-*` | installed into every task or project (`mxtox sync`), written from scratch |
+| Mendix model writes | `harness/lib/mdlexec.mjs` | `mxtox exec`: mxcli check, exec, lint, record (exit 4 / 5 / 6) |
+| mxcli updater | `harness/lib/mxcli.mjs` | clones/pulls mxcli source and installs the newest SHA-256 verified release before each Mendix stage; offline-safe |
+| Upstream watch | `harness/lib/watch.mjs` | the scheduled `learn` run watches mxcli-project-toolkit and mxcli for new commits and writes pending proposals; an approved proposal means "an agent reads the changes and writes MxTox's own better version" (the toolkit has no published licence: ideas only, nothing is copied) |

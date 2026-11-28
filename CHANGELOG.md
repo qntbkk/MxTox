@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-11-28
+- Single process for every task type: stage gates run in code and cannot be waived (FAIL goes back to the agent 3 times, PENDING to the operator)
+- Lint rules, requirement->acceptance->model->test trace, hash-bound review gate, defect and rework ledger
+- Subagents and stage skills written from scratch (mxtox-*), installed by sync
+- mxtox exec: sanctioned Mendix model write; mxcli updater (clone/pull + SHA-256 verified release)
+- learn also watches mxcli-project-toolkit and mxcli upstream (pending proposals only); toolkit dependency removed
+
 ## 0.3.0 - 2026-11-28
 - Engines (AIAgent, MendixAppTemplate) moved to MxAgentic/engine; this repo holds only the harness
 
