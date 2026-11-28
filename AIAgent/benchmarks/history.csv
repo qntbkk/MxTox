@@ -1,7 +1,0 @@
-utc,commit_before,mode,cases,passed,index,lessons,knowledge_sections,skills,live_cases,live_passed,note
-2026-11-19T14:08:00Z,,offline,60,60,100,8,104,7,0,0,baseline: initial template
-2026-11-19T14:40:35Z,7d719cb,offline,62,62,100,9,109,7,0,0,learn +1 new; 0 reinforced
-2026-11-20T13:09:58Z,0fa9868,offline,66,66,100,9,116,7,0,0,UI test and screenshot review stage
-2026-11-21T01:40:42Z,48dcd4d,offline,67,67,100,9,116,7,0,0,user guide + final test stage; open session
-2026-11-21T03:09:31Z,d2be490,offline,69,69,100,9,121,7,0,0,app wrapper + release screenshots
-2026-11-23T05:05:41Z,8815916,offline,71,71,100,10,121,7,0,0,learn +1 new; 0 reinforced

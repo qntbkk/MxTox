@@ -1,8 +1,0 @@
-.agent/
-script/config.local.json
-COST-REPORT.md
-memory/RELEVANT-LESSONS.md
-workspace/**/node_modules/
-workspace/**/.venv/
-workspace/**/__pycache__/
-screens/run-*/
