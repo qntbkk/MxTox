@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0 - 2026-11-28
+- Engines (AIAgent, MendixAppTemplate) moved to MxAgentic/engine; this repo holds only the harness
+
 ## 0.2.1 - 2026-11-28
 - tryPush never prompts for credentials and times out after 60 s
 
