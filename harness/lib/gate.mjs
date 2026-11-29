@@ -8,7 +8,9 @@ import { execFileSync } from 'node:child_process';
 import { Ledger } from './ledger.mjs';
 import { lintTree } from './lint.mjs';
 import { checkMatrix } from './matrix.mjs';
-import { checkReview } from './review.mjs';
+import { checkReviews } from './review.mjs';
+import { loadPolicy, rolesFor } from './policy.mjs';
+import { checkTestLock } from './testlock.mjs';
 
 export const MAX_ATTEMPTS = 3;
 const BOM = String.fromCharCode(0xFEFF);
@@ -17,11 +19,11 @@ const OPEN_Q = /\b(?:TBD|TODO|FIXME)\b|\?\?\?/;
 
 export function layout(root, type) {
   if (type === 'mendix') {
-    return { root, trace: path.join(root, 'docs/progress/TRACE.md'), review: path.join(root, 'docs/progress/REVIEW.md'), ledger: path.join(root, '.icx/ledger.jsonl'), gates: path.join(root, '.icx/gates'),
+    return { root, trace: path.join(root, 'docs/progress/TRACE.md'), review: path.join(root, 'docs/progress/REVIEW.md'), ledger: path.join(root, '.icx/ledger.jsonl'), gates: path.join(root, '.icx/gates'), lock: path.join(root, '.icx/tests.lock.json'), lockDir: root,
       work: root, treeDirs: [root], excludePrefix: ['docs/progress', '.icx', 'qa', 'tests/results'], roots: [root, path.join(root, 'tests')] };
   }
   const ws = path.join(root, 'workspace');
-  return { root, trace: path.join(root, 'memory/TRACE.md'), review: path.join(root, 'memory/REVIEW.md'), ledger: path.join(root, '.agent/ledger.jsonl'), gates: path.join(root, '.agent/gates'),
+  return { root, trace: path.join(root, 'memory/TRACE.md'), review: path.join(root, 'memory/REVIEW.md'), ledger: path.join(root, '.agent/ledger.jsonl'), gates: path.join(root, '.agent/gates'), lock: path.join(root, '.agent/tests.lock.json'), lockDir: ws,
     work: ws, treeDirs: [ws], excludePrefix: [], roots: [root, ws] };
 }
 
@@ -66,7 +68,15 @@ function lintAll(L, type, extra = []) {
   return [...f, ...extra].filter(x => x.severity === 'error');
 }
 
-function reviewFindings(L) { return checkReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix }); }
+function taskDomain(L) { try { return String(JSON.parse(read(path.join(L.root, 'task.json'))).domain || ''); } catch { return ''; } }
+/** Cross-review: every role the policy names for this stage must have a fresh PASS stamp, from enough different models. */
+function reviewFindings(L, type, key) {
+  const pol = loadPolicy(L.root); const roles = rolesFor(pol, type, key, taskDomain(L));
+  const modules = type === 'mendix' && key === '5' && pol.perModuleReview ? [...read(path.join(L.root, 'docs/progress/build-plan.md')).matchAll(/^#+\s*Module:\s*([A-Za-z0-9_]+)/gmi)].map(m => m[1]) : [];
+  return checkReviews({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, roles: roles.length ? (roles.includes('correctness') ? roles : ['correctness', ...roles]) : ['correctness'], minModels: Math.min(pol.minDistinctModels || 1, roles.length), modules });
+}
+/** Spec-first tests: a locked test may not be weakened or removed. */
+function lockFindings(L) { const pol = loadPolicy(L.root); return pol.specFirstTests ? checkTestLock({ dir: L.lockDir, lockFile: L.lock }) : []; }
 function defectFindings(ledger) {
   return ledger.openDefects().map(d => F('DEF001', `Open ${d.severity} defect ${d.id}: ${d.text}. Fix it and close it with a regression test (mxtox defect-close ${d.id} --test <test>).`, 'ledger'));
 }
@@ -76,10 +86,10 @@ const matrix = (L, level, type) => checkMatrix(L.trace, { level, roots: L.roots,
 const GENERIC = {
   P: (L, o) => [...need(path.join(L.root, 'memory/PLAN.md'), 'The plan', 300), ...openQuestions(path.join(L.root, 'memory/PLAN.md'), 'The plan'), ...matrix(L, 'plan', 'generic')],
   B: (L, o) => [...(fs.existsSync(L.work) && lintFileCount(L.work) ? [] : [F('BUILD001', 'workspace/ is empty: nothing was built.', 'workspace')]), ...matrix(L, 'build', 'generic'), ...lintAll(L, 'generic')],
-  V: (L, o, ledger) => [...matrix(L, 'full', 'generic'), ...lintAll(L, 'generic'), ...need(path.join(L.root, 'DELIVERY.md'), 'DELIVERY.md', 200), ...startFindings(L), ...reviewFindings(L), ...defectFindings(ledger)],
+  V: (L, o, ledger) => [...matrix(L, 'full', 'generic'), ...lintAll(L, 'generic'), ...need(path.join(L.root, 'DELIVERY.md'), 'DELIVERY.md', 200), ...startFindings(L), ...reviewFindings(L, 'generic', 'V'), ...lockFindings(L), ...defectFindings(ledger)],
   U: (L) => { const r = latestRun(L.root); if (!r) return [F('UI001', 'No screens/run-N folder with the UI test result.', 'screens')]; const out = []; try { JSON.parse(read(path.join(r.dir, 'manifest.json')) || 'x'); } catch { out.push(F('UI002', `screens/run-${r.n}/manifest.json is missing or not valid JSON.`, 'manifest.json')); } if (!fs.readdirSync(r.dir).some(f => /\.(png|jpe?g)$/i.test(f))) out.push(F('UI003', `screens/run-${r.n} has no screenshots.`, 'screens')); return out; },
-  G: (L, o, ledger) => [...need(path.join(L.root, 'USER-GUIDE.md'), 'USER-GUIDE.md', 500), ...finalTest(L), ...need(path.join(L.root, 'release/RELEASE-NOTES.md'), 'release/RELEASE-NOTES.md', 50), ...lintAll(L, 'generic'), ...reviewFindings(L), ...defectFindings(ledger)],
-  round: (L, o, ledger) => [...matrix(L, 'full', 'generic'), ...lintAll(L, 'generic'), ...reviewFindings(L), ...defectFindings(ledger)],
+  G: (L, o, ledger) => [...need(path.join(L.root, 'USER-GUIDE.md'), 'USER-GUIDE.md', 500), ...finalTest(L), ...need(path.join(L.root, 'release/RELEASE-NOTES.md'), 'release/RELEASE-NOTES.md', 50), ...lintAll(L, 'generic'), ...reviewFindings(L, 'generic', 'G'), ...lockFindings(L), ...defectFindings(ledger)],
+  round: (L, o, ledger) => [...matrix(L, 'full', 'generic'), ...lintAll(L, 'generic'), ...reviewFindings(L, 'generic', 'round'), ...lockFindings(L), ...defectFindings(ledger)],
 };
 function lintFileCount(dir) { let n = 0; (function rec(d) { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['node_modules', '.git', '.venv', '.run'].includes(e.name)) continue; if (e.isDirectory()) rec(path.join(d, e.name)); else n++; } } catch { /* ignore */ } })(dir); return n; }
 function startFindings(L) {
@@ -106,11 +116,11 @@ const MENDIX = {
   '2': (L) => [...handover(L, '2'), ...matrix(L, 'plan', 'mendix')],
   '3': (L) => [...handover(L, '3'), ...matrix(L, 'plan', 'mendix')],
   '4': (L) => [...handover(L, '4'), ...matrix(L, 'plan', 'mendix'), ...(/^#+\s*Module:\s*\S+/mi.test(read(path.join(L.root, 'docs/progress/build-plan.md'))) ? [] : [F('PLAN001', 'docs/progress/build-plan.md must list the modules, one "## Module: <Name>" heading each.', 'build-plan.md')])],
-  '5': (L, o, ledger) => [...handover(L, '5'), ...matrix(L, 'build', 'mendix'), ...lintAll(L, 'mendix'), ...execFindings(L, ledger), ...mxcliLint(L, o), ...reviewFindings(L)],
-  '6': (L, o, ledger) => [...handover(L, '6'), ...matrix(L, 'full', 'mendix'), ...lintAll(L, 'mendix'), ...acceptanceXml(path.join(L.root, 'tests/results/acceptance.xml'), o.minTests ?? 10), ...mxcliLint(L, o), ...reviewFindings(L), ...defectFindings(ledger)],
+  '5': (L, o, ledger) => [...handover(L, '5'), ...matrix(L, 'build', 'mendix'), ...lintAll(L, 'mendix'), ...execFindings(L, ledger), ...mxcliLint(L, o), ...reviewFindings(L, 'mendix', '5'), ...lockFindings(L)],
+  '6': (L, o, ledger) => [...handover(L, '6'), ...matrix(L, 'full', 'mendix'), ...lintAll(L, 'mendix'), ...acceptanceXml(path.join(L.root, 'tests/results/acceptance.xml'), o.minTests ?? 10), ...mxcliLint(L, o), ...reviewFindings(L, 'mendix', '6'), ...lockFindings(L), ...defectFindings(ledger)],
   U: (L) => { const has = (() => { try { return fs.readdirSync(path.join(L.root, 'docs')).some(f => /user.?manual/i.test(f)); } catch { return false; } })(); return has ? [] : [F('MAN001', 'No user manual found in docs/ (file name containing "user-manual").', 'docs')]; },
   M: (L) => need(path.join(L.root, 'docs/progress/RESUME.md'), 'docs/progress/RESUME.md', 100),
-  round: (L, o, ledger) => [...matrix(L, 'full', 'mendix'), ...lintAll(L, 'mendix'), ...execFindings(L, ledger), ...mxcliLint(L, o), ...reviewFindings(L), ...defectFindings(ledger)],
+  round: (L, o, ledger) => [...matrix(L, 'full', 'mendix'), ...lintAll(L, 'mendix'), ...execFindings(L, ledger), ...mxcliLint(L, o), ...reviewFindings(L, 'mendix', 'round'), ...lockFindings(L), ...defectFindings(ledger)],
 };
 MENDIX.D = MENDIX.round; MENDIX.E = MENDIX.round;
 

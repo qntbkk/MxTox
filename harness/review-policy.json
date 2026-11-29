@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "comment": "Cross-review policy. One place to choose which model reviews what. Model ids are Claude Code --model values served by the gateway. Costs in EUR per 1M tokens (input/output) from the gateway table of 2026-11-29: sonnet-5-5 1.74/8.7, opus-5-5 3.48/17.4, fable-5-2 6.96/34.8, haiku-5-5 0.087-0.435 / 0.435-2.175.",
+  "models": {
+    "correctness": "claude-opus-5-5",
+    "adversarial": "claude-fable-5-2",
+    "security": "claude-sonnet-5-5",
+    "ml": "claude-opus-5-5",
+    "data": "claude-opus-5-5",
+    "ui": "claude-sonnet-5-5",
+    "module": "claude-opus-5-5",
+    "tests": "claude-sonnet-5-5"
+  },
+  "minDistinctModels": 2,
+  "domainRoles": { "ml": "ml", "dl": "ml", "data": "data", "webapp": "ui" },
+  "stages": {
+    "generic": { "V": ["correctness", "adversarial", "security"], "G": ["correctness"], "round": ["correctness", "adversarial"] },
+    "mendix": { "5": ["correctness", "adversarial"], "6": ["correctness", "adversarial", "security"], "round": ["correctness", "adversarial"] }
+  },
+  "perModuleReview": true,
+  "specFirstTests": true
+}

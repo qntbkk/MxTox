@@ -5,6 +5,8 @@
 //   trace-matrix [--root DIR] [--type T] [--level plan|build|full]   requirement -> acceptance -> model -> test
 //   lint [--root DIR] [--type T]                                      lint findings (secrets, paths, deps, docs, Mendix texts)
 //   review-stamp --reviewer N --verdict PASS|FAIL [--coverage complete|partial] [--blockers N] [--note TEXT] [--root DIR] [--type T]
+//   (review-stamp also takes --role correctness|adversarial|security|ml|data|ui|module-<Name> and --model <id>; policy: review-policy.json)
+//   tests-lock | tests-unlock --reason T | review-policy [--root DIR] [--type T]   spec-first tests and cross-review policy
 //   defect-open --text T [--severity S] [--req R] [--stage X] | defect-close ID --test T [--fix T] | ledger  [--root DIR] [--type T]
 //   exec <script.mdl> --project DIR --mxcli EXE                       sanctioned Mendix model write (check, exec, lint, record)
 //   mxcli-update [--dir DIR] [--force]                                clone/pull mxcli source + install newest verified release
@@ -26,6 +28,8 @@ import { Ledger } from '../lib/ledger.mjs';
 import { lintTree } from '../lib/lint.mjs';
 import { checkMatrix } from '../lib/matrix.mjs';
 import { stampReview } from '../lib/review.mjs';
+import { lockTests } from '../lib/testlock.mjs';
+import { loadPolicy } from '../lib/policy.mjs';
 import { execModel } from '../lib/mdlexec.mjs';
 import { updateMxcli, defaultMxcliDir } from '../lib/mxcli.mjs';
 import { syncHarness } from '../lib/sync.mjs';
@@ -65,12 +69,18 @@ switch (cmd) {
     console.log(`${f.length} finding(s).`); process.exit(f.some(x => x.severity === 'error') ? 1 : 0);
   }
   case 'review-stamp': {
-    const reviewer = flag('--reviewer', ''), verdict = flag('--verdict', ''), coverage = flag('--coverage', 'complete'), blockers = Number(flag('--blockers', 0)), note = flag('--note', '');
+    const reviewer = flag('--reviewer', ''), verdict = flag('--verdict', ''), coverage = flag('--coverage', 'complete'), blockers = Number(flag('--blockers', 0)), note = flag('--note', ''), role = flag('--role', 'correctness'), model = flag('--model', '');
     const { L } = ctx();
-    try { stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer, verdict, coverage, blockers, note }); console.log(`Review written: ${path.relative(process.cwd(), L.review)} (${verdict})`); }
+    try { stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer, verdict, coverage, blockers, note, role, model }); console.log(`Review written (${role}, model ${model || 'unknown'}): ${verdict}`); }
     catch (e) { console.error(e.message); process.exit(64); }
     break;
   }
+  case 'tests-lock': { const { L } = ctx(); const n = lockTests({ dir: L.lockDir, lockFile: L.lock }); new Ledger(L.ledger).add({ type: 'tests-lock', files: n }); console.log(`Locked ${n} test file(s).`); break; }
+  case 'tests-unlock': {
+    const reason = flag('--reason', ''); const { L } = ctx(); if (!reason) { console.error('--reason is required: why did the requirement change?'); process.exit(64); }
+    const n = lockTests({ dir: L.lockDir, lockFile: L.lock }); new Ledger(L.ledger).add({ type: 'tests-unlock', reason, files: n }); console.log(`Test lock refreshed (${n} file(s)); reason recorded in the ledger.`); break;
+  }
+  case 'review-policy': print(loadPolicy(ctx().root)); break;
   case 'defect-open': {
     const text = flag('--text', ''), severity = flag('--severity', 'medium'), req = flag('--req', ''), stage = flag('--stage', ''); const { L } = ctx();
     try { print(new Ledger(L.ledger).openDefect({ text, severity, stage, req })); } catch (e) { console.error(e.message); process.exit(64); }
