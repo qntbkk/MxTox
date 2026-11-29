@@ -11,6 +11,7 @@ import { checkMatrix } from './matrix.mjs';
 import { checkReviews } from './review.mjs';
 import { loadPolicy, rolesFor } from './policy.mjs';
 import { checkTestLock } from './testlock.mjs';
+import { domainFindings, detectDomains } from './domain.mjs';
 
 export const MAX_ATTEMPTS = 3;
 const BOM = String.fromCharCode(0xFEFF);
@@ -68,7 +69,11 @@ function lintAll(L, type, extra = []) {
   return [...f, ...extra].filter(x => x.severity === 'error');
 }
 
-function taskDomain(L) { try { return String(JSON.parse(read(path.join(L.root, 'task.json'))).domain || ''); } catch { return ''; } }
+function taskDomain(L) {
+  let d = ''; try { d = String(JSON.parse(read(path.join(L.root, 'task.json'))).domain || '').toLowerCase(); } catch { /* none */ }
+  if (['altair', 'ml', 'dl', 'data', 'webapp'].includes(d)) return d;
+  const s = detectDomains(L.root, L.work); return ['altair', 'dl', 'ml', 'webapp'].find(x => s.has(x)) || d; // auto/general: decided by the files
+}
 /** Cross-review: every role the policy names for this stage must have a fresh PASS stamp, from enough different models. */
 function reviewFindings(L, type, key) {
   const pol = loadPolicy(L.root); const roles = rolesFor(pol, type, key, taskDomain(L));
@@ -85,11 +90,11 @@ const matrix = (L, level, type) => checkMatrix(L.trace, { level, roots: L.roots,
 
 const GENERIC = {
   P: (L, o) => [...need(path.join(L.root, 'memory/PLAN.md'), 'The plan', 300), ...openQuestions(path.join(L.root, 'memory/PLAN.md'), 'The plan'), ...matrix(L, 'plan', 'generic')],
-  B: (L, o) => [...(fs.existsSync(L.work) && lintFileCount(L.work) ? [] : [F('BUILD001', 'workspace/ is empty: nothing was built.', 'workspace')]), ...matrix(L, 'build', 'generic'), ...lintAll(L, 'generic')],
-  V: (L, o, ledger) => [...matrix(L, 'full', 'generic'), ...lintAll(L, 'generic'), ...need(path.join(L.root, 'DELIVERY.md'), 'DELIVERY.md', 200), ...startFindings(L), ...reviewFindings(L, 'generic', 'V'), ...lockFindings(L), ...defectFindings(ledger)],
+  B: (L, o) => [...(fs.existsSync(L.work) && lintFileCount(L.work) ? [] : [F('BUILD001', 'workspace/ is empty: nothing was built.', 'workspace')]), ...matrix(L, 'build', 'generic'), ...lintAll(L, 'generic'), ...domainFindings(L.root, L.work, 'B')],
+  V: (L, o, ledger) => [...matrix(L, 'full', 'generic'), ...lintAll(L, 'generic'), ...need(path.join(L.root, 'DELIVERY.md'), 'DELIVERY.md', 200), ...startFindings(L), ...domainFindings(L.root, L.work, 'V'), ...reviewFindings(L, 'generic', 'V'), ...lockFindings(L), ...defectFindings(ledger)],
   U: (L) => { const r = latestRun(L.root); if (!r) return [F('UI001', 'No screens/run-N folder with the UI test result.', 'screens')]; const out = []; try { JSON.parse(read(path.join(r.dir, 'manifest.json')) || 'x'); } catch { out.push(F('UI002', `screens/run-${r.n}/manifest.json is missing or not valid JSON.`, 'manifest.json')); } if (!fs.readdirSync(r.dir).some(f => /\.(png|jpe?g)$/i.test(f))) out.push(F('UI003', `screens/run-${r.n} has no screenshots.`, 'screens')); return out; },
   G: (L, o, ledger) => [...need(path.join(L.root, 'USER-GUIDE.md'), 'USER-GUIDE.md', 500), ...finalTest(L), ...need(path.join(L.root, 'release/RELEASE-NOTES.md'), 'release/RELEASE-NOTES.md', 50), ...lintAll(L, 'generic'), ...reviewFindings(L, 'generic', 'G'), ...lockFindings(L), ...defectFindings(ledger)],
-  round: (L, o, ledger) => [...matrix(L, 'full', 'generic'), ...lintAll(L, 'generic'), ...reviewFindings(L, 'generic', 'round'), ...lockFindings(L), ...defectFindings(ledger)],
+  round: (L, o, ledger) => [...matrix(L, 'full', 'generic'), ...lintAll(L, 'generic'), ...domainFindings(L.root, L.work, 'round'), ...reviewFindings(L, 'generic', 'round'), ...lockFindings(L), ...defectFindings(ledger)],
 };
 function lintFileCount(dir) { let n = 0; (function rec(d) { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['node_modules', '.git', '.venv', '.run'].includes(e.name)) continue; if (e.isDirectory()) rec(path.join(d, e.name)); else n++; } } catch { /* ignore */ } })(dir); return n; }
 function startFindings(L) {

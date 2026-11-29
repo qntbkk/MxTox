@@ -8,6 +8,8 @@ import path from 'node:path';
 export const SOURCES = [
   { id: 'mxcli-project-toolkit', repo: 'MendixMau/mxcli-project-toolkit', branch: 'main', why: 'Mendix agent method: gates, lint rules, subagents, skills.', licence: 'none published: ideas only, write from scratch' },
   { id: 'mxcli', repo: 'mendixlabs/mxcli', branch: 'main', why: 'The model tool itself: new commands and lint rules MxTox can use.', licence: 'open source (see LICENSE in the repo)' },
+  { id: 'voltagent-subagents', repo: 'VoltAgent/awesome-claude-code-subagents', branch: 'main', why: 'Reviewer and QA subagent prompts (quality-security category).', licence: 'MIT: ideas may be adopted in our own words, keep the notice in NOTICE.md' },
+  { id: 'wshobson-agents', repo: 'wshobson/agents', branch: 'main', why: 'Plugin-based agents and review skills.', licence: 'MIT: ideas may be adopted in our own words, keep the notice in NOTICE.md' },
 ];
 const jread = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
 
