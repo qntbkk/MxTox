@@ -35,3 +35,16 @@ MxTox is the single process: the engine (MxAgentic) runs the stage gates **in co
 | Mendix model writes | `harness/lib/mdlexec.mjs` | `mxtox exec`: mxcli check, exec, lint, record (exit 4 / 5 / 6) |
 | mxcli updater | `harness/lib/mxcli.mjs` | clones/pulls mxcli source and installs the newest SHA-256 verified release before each Mendix stage; offline-safe |
 | Upstream watch | `harness/lib/watch.mjs` | the scheduled `learn` run watches mxcli-project-toolkit and mxcli for new commits and writes pending proposals; an approved proposal means "an agent reads the changes and writes MxTox's own better version" (the toolkit has no published licence: ideas only, nothing is copied) |
+
+## Since 0.6.0: domain gates, configurable cross-review, dashboard
+| Part | Where | What |
+|---|---|---|
+| Altair gate | `harness/lib/domain.mjs`, `harness/data/altair-core-operators.json` | `.rmp` well-formed, every operator class exists in Altair AI Studio 2026.1 core (list extracted from the installation), unique names, valid connections, seed, no absolute paths; `workspace/compare/altair-vs-python.json` must show the same numbers as the Python original within tolerance (max 5 % relative) and be newer than the process |
+| ML gate | same | preprocessing fitted before the split or on the full data = FAIL; a split, a baseline and a seed are required |
+| DL gate | same | seed, determinism setting or statement, pinned framework, training log, validation, and a reproducibility record (`mxtox repro-record`: two same-seed runs agree) |
+| Webapp gate | same | static accessibility scan (alt, lang, labels, clickable divs, title) and security scan (innerHTML, eval, CORS *, SQL / shell string building, TLS off, tokens in web storage, committed .env, no lockfile); `mxtox-allow: <reason>` on a line silences one rule visibly |
+| Cross-review config | `mxtox review-config` | `--reviews 1..4` (correctness, adversarial, security, cross) and `--model <role>=<model id>` per reviewer, per task or `--global`; new reviewers `mxtox-cross-reviewer` (independent full re-review on another model) and `mxtox-altair-reviewer` |
+| Dashboard | `mxtox dashboard --tasks C:/AgentTasks --out file.md --html file.html` | measured cost (cost-runs.csv), rerun rate, rounds, operator defects, gate rework, per task, per domain, with gates vs before gates |
+| Learning | `harness/lib/watch.mjs`, `NOTICE.md` | VoltAgent and wshobson (MIT) added to the upstream watch; ideas adopted in our own words |
+
+`mxtox domain-check [--stage B|V|round]` runs the domain gates alone. Domains come from `task.json` or are detected from the files.

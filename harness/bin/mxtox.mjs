@@ -7,6 +7,10 @@
 //   review-stamp --reviewer N --verdict PASS|FAIL [--coverage complete|partial] [--blockers N] [--note TEXT] [--root DIR] [--type T]
 //   (review-stamp also takes --role correctness|adversarial|security|ml|data|ui|module-<Name> and --model <id>; policy: review-policy.json)
 //   tests-lock | tests-unlock --reason T | review-policy [--root DIR] [--type T]   spec-first tests and cross-review policy
+//   review-config [--reviews 1..4] [--model role=id ...] [--min-distinct N] [--global] [--root DIR] [--type T]   how many reviewers, which model each
+//   domain-check [--root DIR] [--stage B|V|round]                     the Altair / ml / dl / webapp gates on their own
+//   repro-record --metric M --values a,b --tolerance T [--root DIR]   dl: record two same-seed runs (workspace/results/repro.json)
+//   dashboard [--tasks DIR] [--out FILE] [--html FILE] [--json]       cost, rework and defects across tasks (measured)
 //   defect-open --text T [--severity S] [--req R] [--stage X] | defect-close ID --test T [--fix T] | ledger  [--root DIR] [--type T]
 //   exec <script.mdl> --project DIR --mxcli EXE                       sanctioned Mendix model write (check, exec, lint, record)
 //   mxcli-update [--dir DIR] [--force]                                clone/pull mxcli source + install newest verified release
@@ -29,7 +33,9 @@ import { lintTree } from '../lib/lint.mjs';
 import { checkMatrix } from '../lib/matrix.mjs';
 import { stampReview } from '../lib/review.mjs';
 import { lockTests } from '../lib/testlock.mjs';
-import { loadPolicy } from '../lib/policy.mjs';
+import { loadPolicy, configureReviews, MAX_REVIEWS } from '../lib/policy.mjs';
+import { collect, renderMarkdown, renderHtml } from '../lib/dashboard.mjs';
+import { domainFindings, recordRepro } from '../lib/domain.mjs';
 import { execModel } from '../lib/mdlexec.mjs';
 import { updateMxcli, defaultMxcliDir } from '../lib/mxcli.mjs';
 import { syncHarness } from '../lib/sync.mjs';
@@ -81,6 +87,31 @@ switch (cmd) {
     const n = lockTests({ dir: L.lockDir, lockFile: L.lock }); new Ledger(L.ledger).add({ type: 'tests-unlock', reason, files: n }); console.log(`Test lock refreshed (${n} file(s)); reason recorded in the ledger.`); break;
   }
   case 'review-policy': print(loadPolicy(ctx().root)); break;
+  case 'review-config': {
+    const models = {}; for (let i = rest.indexOf('--model'); i >= 0; i = rest.indexOf('--model')) { const [role, id] = String(rest[i + 1] || '').split('='); rest.splice(i, 2); models[role] = id || ''; }
+    const global = bool('--global'); const reviews = flag('--reviews', undefined); const minDistinct = flag('--min-distinct', undefined); const { type, root: r } = ctx();
+    if (reviews === undefined && minDistinct === undefined && !Object.keys(models).length) { const p = loadPolicy(global ? '' : r); print({ reviews: p.reviews ?? 3, minDistinctModels: p.minDistinctModels, models: p.models, stages: p.stages, usage: `review-config --reviews 1..${MAX_REVIEWS} --model <role>=<model id> [--global]` }); break; }
+    try { const res = configureReviews({ root: global ? '' : r, type, reviews, models, minDistinct }); print({ written: res.file, reviews: res.policy.reviews, models: res.policy.models, stages: res.policy.stages }); } catch (e) { console.error(e.message); process.exit(64); }
+    break;
+  }
+  case 'domain-check': {
+    const stage = flag('--stage', 'V'); const { L } = ctx(); const f = domainFindings(L.root, L.work, stage);
+    for (const x of f) console.log(`${x.severity.toUpperCase()} ${x.rule} ${x.file}${x.line ? ':' + x.line : ''} ${x.message}`);
+    console.log(`${f.length} finding(s).`); process.exit(f.length ? 1 : 0);
+  }
+  case 'repro-record': {
+    const metric = flag('--metric', ''), values = flag('--values', ''), tolerance = flag('--tolerance', ''); const { L } = ctx();
+    if (!metric || !values || tolerance === '') { console.error('usage: repro-record --metric M --values a,b --tolerance T'); process.exit(64); }
+    try { console.log('Written ' + recordRepro(L.work, { metric, values, tolerance })); } catch (e) { console.error(e.message); process.exit(64); }
+    break;
+  }
+  case 'dashboard': {
+    const tasks = path.resolve(flag('--tasks', 'C:/AgentTasks')); const out = flag('--out', ''), html = flag('--html', ''), json = bool('--json'); const d = collect(tasks);
+    if (out) { fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true }); fs.writeFileSync(out, renderMarkdown(d)); }
+    if (html) { fs.mkdirSync(path.dirname(path.resolve(html)), { recursive: true }); fs.writeFileSync(html, renderHtml(d)); }
+    if (json) print(d); else if (!out && !html) process.stdout.write(renderMarkdown(d)); else console.log(`dashboard written (${d.rows.length} tasks)`);
+    break;
+  }
   case 'defect-open': {
     const text = flag('--text', ''), severity = flag('--severity', 'medium'), req = flag('--req', ''), stage = flag('--stage', ''); const { L } = ctx();
     try { print(new Ledger(L.ledger).openDefect({ text, severity, stage, req })); } catch (e) { console.error(e.message); process.exit(64); }
