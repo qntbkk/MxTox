@@ -53,3 +53,13 @@ test('stock Mendix login labels remain harmless after regeneration while new cre
   fs.writeFileSync(file, '{"password":"unexpected-password"}');
   assert.equal(sec(lintTree(d, { type: 'mendix' })).length, 1);
 });
+
+test('a demo-user password in MDL is still an error and its message gives the Mendix fix; the constant pattern passes', () => {
+  const d = mk(); fs.mkdirSync(path.join(d, 'mdlsource'));
+  fs.writeFileSync(path.join(d, 'mdlsource/02-security.mdl'), "CREATE DEMO USER 'supervisor1' ( Password: 'Supervisor1!', UserRoles: (\"Supervisor\") );\n");
+  const f = sec(lintTree(d, { type: 'mendix' }));
+  assert.equal(f.length, 1); assert.equal(f[0].severity, 'error');
+  assert.match(f[0].message, /String constant with an EMPTY default/); assert.match(f[0].message, /after-startup microflow/);
+  fs.writeFileSync(path.join(d, 'mdlsource/02-security.mdl'), "CREATE CONSTANT Mod.\"CONST_DemoPassword\" (Type: String, DefaultValue: '');\n$U = CREATE System.\"User\" (\"Name\" = 'pm1', \"Password\" = @Mod.CONST_DemoPassword);\n");
+  assert.equal(sec(lintTree(d, { type: 'mendix' })).length, 0);
+});

@@ -27,6 +27,8 @@ export function walkFiles(root, { exts = TEXT_EXT, max = 4000, maxFileSize = MAX
 const BOM = String.fromCharCode(0xFEFF);
 const read = (f) => { try { return fs.readFileSync(f, 'utf8').replace(BOM, ''); } catch { return ''; } };
 
+// A live pilot needed seven gate-fix rounds to find the Mendix way out of a demo-user password in MDL. Say it directly.
+const MDL_SECRET_FIX = (what) => `Possible ${what} in an MDL script (for example CREATE DEMO USER ... Password: '...'). Keep passwords out of the model: create a String constant with an EMPTY default (e.g. Mod.CONST_DemoPassword), set its value per environment (run configuration or MX_ environment variable, never in a file), and create the demo/test accounts in an after-startup microflow that does nothing while the constant is empty. Then remove the literal and DROP DEMO USER the old ones.`;
 const PLACEHOLDER = /^(?:your|xxx|changeme|example|dummy|test|placeholder|<|\$\{|%|\*{3})/i;
 const SECRETS = [
   [/sk-ant-[A-Za-z0-9_-]{20,}/, 'Anthropic key'],
@@ -72,7 +74,7 @@ export function lintTree(root, opts = {}) {
           const hash = sha(m[0]);
           if (opts.type === 'mendix' && MENDIX_STOCK.get(rel) === hash) continue;
           if (allowed.some(a => a.file === rel && a.sha256 === hash)) continue;
-          add('SEC001', 'error', f, `Possible ${what} in the file. Move it to an environment variable or a DPAPI secret and rotate it.`, i + 1);
+          add('SEC001', 'error', f, ext === '.mdl' ? MDL_SECRET_FIX(what) : `Possible ${what} in the file. Move it to an environment variable or a DPAPI secret and rotate it.`, i + 1);
         }
       }
       const comment = ['.sh', '.ps1', '.psm1', '.py'].includes(ext) && /^\s*#/.test(ln);

@@ -111,7 +111,7 @@ function defectFindings(ledger) {
   return ledger.openDefects().map(d => F('DEF001', `Open ${d.severity} defect ${d.id}: ${d.text}. Fix it and close it with a regression test (mxtox defect-close ${d.id} --test <test>).`, 'ledger'));
 }
 
-const matrix = (L, level, type) => checkMatrix(L.trace, { level, roots: L.roots, modelDirs: type === 'mendix' ? [L.root] : [L.work] }).findings;
+const matrix = (L, level, type) => checkMatrix(L.trace, type === 'mendix' ? { level, roots: L.roots, mendixRoot: L.root } : { level, roots: L.roots, modelDirs: [L.work] }).findings;
 
 const GENERIC = {
   P: (L, o) => [...need(path.join(L.root, 'memory/PLAN.md'), 'The plan', 300), ...openQuestions(path.join(L.root, 'memory/PLAN.md'), 'The plan'), ...matrix(L, 'plan', 'generic')],
@@ -138,7 +138,9 @@ const handover = (L, id, min = 200) => { const f = path.join(L.root, `docs/progr
 const execFindings = (L, ledger) => {
   const ex = ledger.all().filter(e => e.type === 'exec');
   if (!ex.length) return [F('EXEC001', 'No model write was recorded. Model changes must go through `mxtox exec` (check, apply, lint, record).', 'ledger')];
-  const last = ex[ex.length - 1]; return last.ok ? [] : [F('EXEC002', `The last model write failed (${last.reason || 'see ledger'}). Fix it and run \`mxtox exec\` again.`, 'ledger')];
+  // An applied write (also one whose lint rose) is ok here: lintAll/mxcliLint judge the findings. Only a write that is
+  // not in the model, or whose state is uncertain, blocks; its reason says whether running the script again is safe.
+  const last = ex[ex.length - 1]; return last.ok ? [] : [F('EXEC002', `The last model write (${last.script || 'script'}) did not complete: ${last.reason || 'see the ledger'}`, 'ledger')];
 };
 const MENDIX = {
   P: (L) => [...need(path.join(L.root, 'source/requirements.md'), 'source/requirements.md'), ...handover(L, 'P')],

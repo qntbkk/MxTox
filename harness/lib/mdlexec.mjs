@@ -1,6 +1,7 @@
 // `mxtox exec`: the only sanctioned way to change a Mendix model. check (no write) -> exec -> lint -> ledger.
-// Exit codes: 0 ok, 4 the script did not pass `mxcli check` (the model was not touched), 5 applied but `mxcli lint`
-// reports errors (fix with a new script), 6 mxcli exec itself failed. Every call is recorded for the stage gate.
+// Exit codes: 0 ok, 4 the script did not pass `mxcli check` (the model was not touched), 5 applied but lint rose
+// (the write counts as applied; fix blocking findings with a new script), 6 mxcli exec itself failed. Every call is
+// recorded for the stage gate.
 // After every successful write the modules the script touched are laid out (mxcli layout flows + domain model), so a
 // flow patched by a later script never keeps crossing lines. A layout problem does not fail the write: the gate reports it.
 import fs from 'node:fs';
@@ -15,12 +16,35 @@ const defaultRun = (exe, args, cwd) => {
   catch (e) { return { code: e.status ?? 1, out: String(e.stdout || '') + String(e.stderr || e.message) }; }
 };
 
+/** Reads the toolkit's `MXTK-RESULT exec verdict=... applied=... verified=... lint_new=... exit=...` line (bin/exec.sh).
+ *  Whether the write is IN the model decides what the agent must do next, so every verdict gets its own instruction:
+ *  re-running an applied CREATE script fails or duplicates, while a restored write must be fixed and run again.
+ *  `applied-lint` (kept, build gate passed, lint rose) is an applied write: the stage gate's own lint decides which of
+ *  the new findings block. A live pilot recorded four such writes as failed, so its gate could never pass. */
+export function interpretExecResult(text, exitCode) {
+  const m = String(text || '').match(/^MXTK-RESULT exec verdict=(\S+) applied=(\S+) verified=(\S+) lint_new=(\S+) exit=(\S+)\s*$/m);
+  if (!m) return { code: exitCode || 6, ok: false, applied: 'unknown', verdict: 'none', reason: 'The toolkit reached no verdict (no MXTK-RESULT line): read its output; the model may be unchanged. Fix the cause and run the script again only if the model did not change.' };
+  const [, verdict, applied, verified, lintNew] = m;
+  const base = { verdict, applied, lintNew };
+  if (verdict === 'applied' && verified === 'yes' && lintNew === '0' && exitCode === 0) return { ...base, code: 0, ok: true, reason: '' };
+  if ((verdict === 'applied' || verdict === 'applied-lint') && applied === 'yes' && verified === 'yes')
+    return { ...base, code: 5, ok: true, reason: `Applied and verified; lint rose (${lintNew} new finding(s) vs the baseline). The write is in the model: do NOT run this script again. The stage gate's lint shows which findings block; fix those with a NEW script.` };
+  const why = {
+    'applied-unverified': 'Applied but NOT verified (the build check could not run). Run ./bin/verify-model.sh before any other write; do not run this script again.',
+    partial: 'Partly applied: the statements before the failure ARE in the model. Do NOT run this script again; write a follow-up script for the rest.',
+    restored: 'Not applied: the toolkit rolled the model back, the model is unchanged. Fix the script and run it again.',
+    refused: 'Refused before anything was written: the model is unchanged. Fix what the guard reported and run the script again.',
+    failed: 'Failed and the rollback did not run: the model state is unknown. Restore it (.mpr-snapshots or git) before any other write.',
+  }[verdict] || `Toolkit verdict "${verdict}" (applied=${applied}, verified=${verified}): read its output before retrying.`;
+  return { ...base, code: exitCode || 6, ok: false, reason: why };
+}
+
 export function findMpr(project) { try { const f = fs.readdirSync(project).find(x => x.endsWith('.mpr')); return f ? path.join(project, f) : ''; } catch { return ''; } }
 
 export function execModel({ project, script, mxcli, ledgerFile, run = defaultRun, layout = true }) {
   const ledger = new Ledger(ledgerFile || path.join(project, '.icx/ledger.jsonl'));
   const mpr = findMpr(project); const name = path.basename(script);
-  const done = (code, ok, reason, out) => { ledger.add({ type: 'exec', script: name, ok, reason, code }); return { code, ok, reason, out: out.slice(-4000) }; };
+  const done = (code, ok, reason, out, extra = {}) => { ledger.add({ type: 'exec', script: name, ok, reason, code, ...extra }); return { code, ok, reason, out: out.slice(-4000), ...extra }; };
   const layoutAfter = () => {
     if (!layout) return '';
     let text = ''; try { text = fs.readFileSync(script, 'utf8'); } catch { return ''; }
@@ -49,10 +73,11 @@ export function execModel({ project, script, mxcli, ledgerFile, run = defaultRun
     }
     removeTransientRules(project); // a left-over MxTox rule would look like a lint rise to the toolkit's ratchet
     const work = toolkitCommand(path.join(project, 'bin/exec.sh'), project, [relative.replaceAll('\\', '/')], 600000);
-    const proof = work.text.match(/^MXTK-RESULT exec verdict=applied applied=yes verified=yes lint_new=0 exit=0\s*$/m);
-    if (!(proof && work.code === 0)) return done(work.code || 6, false, 'Upstream model write did not produce a clean verified result. Check its verdict before retrying.', work.text);
+    const v = interpretExecResult(work.text, work.code);
+    const extra = { verdict: v.verdict, applied: v.applied, lintNew: v.lintNew };
+    if (!v.ok) return done(v.code, false, v.reason, work.text, extra);
     const laid = layoutAfter();
-    return done(0, true, '', work.text + laid);
+    return done(v.code, true, v.reason, work.text + laid, extra);
   }
   const chk = run(mxcli, ['check', script, '-p', mpr], project);
   if (chk.code !== 0) return done(4, false, 'check failed', chk.out);
@@ -60,7 +85,8 @@ export function execModel({ project, script, mxcli, ledgerFile, run = defaultRun
   if (ex.code !== 0) return done(6, false, 'exec failed', ex.out);
   const lint = run(mxcli, ['lint', '-p', mpr], project);
   const errs = lint.out.split(/\r?\n/).filter(l => /\berror\b/i.test(l) && !/0 errors?/i.test(l));
-  if (lint.code !== 0) return done(5, false, 'lint errors', `${ex.out}\n--- lint ---\n${errs.slice(0, 20).join('\n') || lint.out}`);
   const laid = layoutAfter();
-  return done(0, true, '', ex.out + laid);
+  // The write is in the model either way; the stage gate's lint decides which findings block (as with the toolkit).
+  if (lint.code !== 0) return done(5, true, 'Applied; lint reports findings. Do NOT run this script again: the stage gate shows which findings block; fix those with a NEW script.', `${ex.out}\n--- lint ---\n${errs.slice(0, 20).join('\n') || lint.out}${laid}`, { applied: 'yes', lintNew: 'rose' });
+  return done(0, true, '', ex.out + laid, { applied: 'yes' });
 }

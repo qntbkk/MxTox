@@ -262,16 +262,17 @@ test('gate mendix: mxcli lint problems fail the gate (injected runner)', () => {
   assert.ok(bad.findings.some(f => f.rule === 'MXL001' && /SEC001/.test(f.message)));
 });
 
-test('exec: check failure exit 4 leaves the model alone, lint errors exit 5, success 0; all recorded', () => {
+test('exec: check failure exit 4 leaves the model alone, lint rise exit 5 (applied), success 0; all recorded', () => {
   const d = tmp('ex'); put(path.join(d, 'app.mpr'), 'x'); put(path.join(d, 's.mdl'), 'create entity A.B;'); const fakeExe = path.join(d, 'mxcli.exe'); put(fakeExe, 'x');
   const calls = []; const mk = (map) => (exe, args) => { calls.push(args[0]); return map[args[0]] || { code: 0, out: '' }; };
   let r = execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: fakeExe, run: mk({ check: { code: 1, out: 'syntax error' } }) });
   assert.equal(r.code, 4); assert.deepEqual(calls, ['check']);
   calls.length = 0; r = execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: fakeExe, run: mk({ lint: { code: 1, out: 'MPR001 error: bad name' } }) });
-  assert.equal(r.code, 5); assert.deepEqual(calls, ['check', 'exec', 'lint']);
+  assert.equal(r.code, 5); assert.deepEqual(calls.slice(0, 3), ['check', 'exec', 'lint']); assert.ok(calls.includes('layout'), 'an applied write is laid out even when lint rose');
   r = execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: fakeExe, run: mk({}) }); assert.equal(r.code, 0);
   assert.equal(execModel({ project: d, script: path.join(d, 'nope.mdl'), mxcli: fakeExe, run: mk({}) }).code, 6);
-  const ev = new Ledger(path.join(d, '.icx/ledger.jsonl')).all().filter(e => e.type === 'exec'); assert.deepEqual(ev.map(e => e.ok), [false, false, true, false]);
+  const ev = new Ledger(path.join(d, '.icx/ledger.jsonl')).all().filter(e => e.type === 'exec'); assert.deepEqual(ev.map(e => e.ok), [false, true, true, false]);   // a lint rise is an applied write: the gate's lint judges it
+  assert.match(ev[1].reason, /do NOT run this script again/i);
 });
 
 test('mxcli update: verified install, hash mismatch rejected, throttle, offline fallback', async () => {
