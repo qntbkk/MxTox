@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "Cross-review policy. One place to choose which model reviews what. Model ids are Claude Code --model values served by the gateway. Costs in EUR per 1M tokens (input/output) from the gateway table of 2026-11-29: sonnet-5-5 1.74/8.7, opus-5-5 3.48/17.4, fable-5-2 6.96/34.8, haiku-5-5 0.087-0.435 / 0.435-2.175. 0.6.0: \"cross\" = independent full-scope re-review (agent mxtox-cross-reviewer, the 4th reviewer); \"altair\" = Altair process reviewer (added automatically for altair tasks). Change with `mxtox review-config`.",
+  "comment": "Cross-review policy. One place to choose which model reviews what. Model ids are Claude Code --model values served by the gateway. Costs in EUR per 1M tokens (input/output) from the gateway table of 2026-11-29: sonnet-5-5 1.74/8.7, opus-5-5 3.48/17.4, fable-5-2 6.96/34.8, haiku-5-5 0.087-0.435 / 0.435-2.175. 0.6.0: \"cross\" = independent full-scope re-review (agent mxtox-cross-reviewer, the 4th reviewer); \"altair\" = Altair process reviewer (added automatically for altair tasks). Change with `mxtox review-config`. 0.7.0: \"design\" = design-fidelity reviewer (agent mxtox-design-reviewer): Mendix stage 6 compares the running app with the design reference (docs/design/screens or operator mockups) whenever docs/design/DESIGN.md exists; designReview:false turns it off.",
   "models": {
     "correctness": "claude-opus-5-5",
     "adversarial": "claude-fable-5-2",
@@ -11,7 +11,8 @@
     "module": "claude-opus-5-5",
     "tests": "claude-sonnet-5-5",
     "cross": "claude-fable-5-2",
-    "altair": "claude-opus-5-5"
+    "altair": "claude-opus-5-5",
+    "design": "claude-opus-5-5"
   },
   "minDistinctModels": 2,
   "domainRoles": {
@@ -54,5 +55,6 @@
   },
   "perModuleReview": true,
   "specFirstTests": true,
-  "reviews": 3
+  "reviews": 3,
+  "designReview": true
 }

@@ -22,7 +22,7 @@ export function walk(dir, exts, max = 4000) {
     let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of es) {
       if (out.length >= max) return;
-      if (SKIP.has(e.name)) continue;
+      if (SKIP.has(e.name) || e.isSymbolicLink()) continue;
       const p = path.join(d, e.name);
       if (e.isDirectory()) rec(p); else if (!exts || exts.includes(path.extname(e.name).toLowerCase())) out.push(p);
     }

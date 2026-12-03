@@ -12,12 +12,13 @@ const read = (f) => { try { return fs.readFileSync(f, 'utf8').replace(BOM, ''); 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 export function fileHash(f) { return fs.existsSync(f) ? sha(read(f).replace(/\r\n/g, '\n')) : 'missing'; }
-/** Hash of the text files below the given dirs (names + content). The review file itself is excluded. */
+/** Hash of the source files and Mendix models below the given dirs (names + content). */
 export function treeHash(dirs, exclude = [], excludePrefix = []) {
   const h = crypto.createHash('sha256'); const skip = new Set(exclude.map(x => path.resolve(x)));
   for (const d of dirs) {
-    const files = walkFiles(d, { max: 20000 }).filter(f => !skip.has(path.resolve(f)) && !excludePrefix.some(x => path.relative(d, f).split(path.sep).join('/').startsWith(x))).sort();
-    for (const f of files) { h.update(path.relative(d, f).split(path.sep).join('/')); h.update('\0'); h.update(read(f).replace(/\r\n/g, '\n')); h.update('\0'); }
+    const files = [...walkFiles(d, { max: 20000 }), ...walkFiles(d, { exts: new Set(['.mpr']), max: 128, maxFileSize: Infinity })]
+      .filter(f => !skip.has(path.resolve(f)) && !excludePrefix.some(x => path.relative(d, f).split(path.sep).join('/').startsWith(x))).sort();
+    for (const f of files) { h.update(path.relative(d, f).split(path.sep).join('/')); h.update('\0'); h.update(/\.mpr$/i.test(f) ? fs.readFileSync(f) : read(f).replace(/\r\n/g, '\n')); h.update('\0'); }
   }
   return h.digest('hex');
 }

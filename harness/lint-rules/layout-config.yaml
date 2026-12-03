@@ -1,0 +1,8 @@
+# Microflow and nanoflow layout style, read by mxcli (CREATE MICROFLOW and `mxcli layout flows`).
+# Installed by MxTox when the project has none; edit it to change the house style. Check: mxcli layout config -p <app>.mpr
+# happy-line: the main (happy) path runs left to right, branches and error paths fan out below it,
+# which matches the Mendix microflow guideline "keep the happy flow on one horizontal line".
+flows:
+  preset: happy-line
+  guard: return-below
+  wrap: rows

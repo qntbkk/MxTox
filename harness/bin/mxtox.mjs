@@ -12,7 +12,10 @@
 //   repro-record --metric M --values a,b --tolerance T [--root DIR]   dl: record two same-seed runs (workspace/results/repro.json)
 //   dashboard [--tasks DIR] [--out FILE] [--html FILE] [--json]       cost, rework and defects across tasks (measured)
 //   defect-open --text T [--severity S] [--req R] [--stage X] | defect-close ID --test T [--fix T] | ledger  [--root DIR] [--type T]
-//   exec <script.mdl> --project DIR --mxcli EXE                       sanctioned Mendix model write (check, exec, lint, record)
+//   exec <script.mdl> --project DIR --mxcli EXE                       sanctioned Mendix model write (check, exec, lint, layout, record)
+//   layout --project DIR --mxcli EXE [--module M ...]                 lay out microflows/nanoflows + domain models (positions only)
+//   quality --root DIR --mxcli EXE [--json]                           model quality on its own: gating lint rules, layout, widget plan use
+//   design-check [--root DIR]                                         stage 3/4: design reference, widget plan, widget build-plan items
 //   mxcli-update [--dir DIR] [--force]                                clone/pull mxcli source + install newest verified release
 //   sync <targetDir> [--type T]                                       install subagents + stage skills into .claude/
 //   trace <requirementsDir> [evidenceDir...]                          classic BR/FR/AC trace (Mendix requirement documents)
@@ -37,14 +40,17 @@ import { loadPolicy, configureReviews, MAX_REVIEWS } from '../lib/policy.mjs';
 import { collect, renderMarkdown, renderHtml } from '../lib/dashboard.mjs';
 import { domainFindings, recordRepro } from '../lib/domain.mjs';
 import { execModel } from '../lib/mdlexec.mjs';
+import { applyLayout, findMprIn, layoutFindings, qualityFindings, userModules, widgetUsage } from '../lib/mendix-quality.mjs';
+import { designFindings, widgetBuildPlanFindings, widgetDeliveryFindings, widgetPlanFindings } from '../lib/design-plan.mjs';
 import { updateMxcli, defaultMxcliDir } from '../lib/mxcli.mjs';
 import { syncHarness } from '../lib/sync.mjs';
 import { watchSources } from '../lib/watch.mjs';
+import { currentUserFlows, needsUserFlows, verifyUserFlows } from '../lib/user-flows.mjs';
 
 const harnessDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const root = path.resolve(harnessDir, '..');
 const [cmd, ...rest] = process.argv.slice(2);
-const flag = (name, def) => { const i = rest.indexOf(name); if (i < 0) return def; const v = rest[i + 1]; rest.splice(i, 2); return v; };
+const flag = (name, def) => { const i = rest.indexOf(name); if (i < 0) return def; const v = rest[i + 1]; if (v === undefined || /^--[a-z]/.test(v)) throw new Error(`${name} needs a value (got ${v ?? 'nothing'}).`); rest.splice(i, 2); return v; };
 const bool = (name) => { const i = rest.indexOf(name); if (i < 0) return false; rest.splice(i, 1); return true; };
 const dataDir = () => path.resolve(flag('--data', path.join(root, 'harness', 'learn-data')));
 const print = (o) => console.log(typeof o === 'string' ? o : JSON.stringify(o, null, 2));
@@ -57,9 +63,22 @@ switch (cmd) {
     const stage = rest.shift(); if (!stage) { console.error('usage: gate <stage> [--root DIR] [--type T]'); process.exit(64); }
     const json = bool('--json'), fb = bool('--feedback'); const { type, root: r } = ctx();
     const mxcli = flag('--mxcli', ''); const minTests = Number(flag('--min-tests', 10));
-    const res = runGate({ root: r, stage, type, mxcli, minTests });
+    const userFlows = bool('--user-flows') || process.env.MXA_USER_FLOW_GATE === '1';
+    const engine = bool('--engine');
+    const readiness = bool('--readiness') || process.env.MXA_PLAN_GATE === '1';
+    const res = runGate({ root: r, stage, type, mxcli, minTests, userFlows, engine, readiness });
     process.stdout.write(json ? JSON.stringify(res, null, 2) + '\n' : fb ? renderFeedback(res) : renderGate(res));
     process.exit(exitFor(res.status));
+  }
+  case 'verify-user-flows':
+  case 'user-flow-status': {
+    const stage = rest.shift();
+    const { type, root: r } = ctx();
+    if (!stage || !needsUserFlows(type, stage)) { console.error('Choose a delivery or change stage.'); process.exit(64); }
+    const minTests = Number(flag('--min-tests', type === 'mendix' ? 10 : 1));
+    const result = cmd === 'verify-user-flows' ? verifyUserFlows(r, type, stage, { minTests }) : currentUserFlows(r, type, stage);
+    print(result);
+    process.exit(result.status === 'passed' ? 0 : 1);
   }
   case 'trace-matrix': {
     const level = flag('--level', 'full'); const { type, L } = ctx();
@@ -128,6 +147,29 @@ switch (cmd) {
     if (!script) { console.error('usage: exec <script.mdl> --project DIR --mxcli EXE'); process.exit(64); }
     const r = execModel({ project, script: path.resolve(script), mxcli });
     console.log(r.out); console.error(r.ok ? 'exec: OK' : `exec: FAILED (${r.reason})`); process.exit(r.code);
+  }
+  case 'layout': {
+    // Lays out microflows, nanoflows and domain models of the app's own modules (or --module M ...). Positions only.
+    const project = path.resolve(flag('--project', process.cwd())); const mxcli = flag('--mxcli', process.env.MXCLI || '');
+    const modules = []; for (let m = flag('--module', ''); m; m = flag('--module', '')) modules.push(m);
+    const r = applyLayout({ project, mxcli, modules });
+    new Ledger(path.join(project, '.icx/ledger.jsonl')).add({ type: 'layout', ok: r.ok, modules: r.modules, notes: r.notes?.length ? r.notes : undefined });
+    print(r); process.exit(r.ok ? 0 : 1);
+  }
+  case 'quality': {
+    // The model-quality part of the Mendix build gate on its own: mxcli lint rules that fail the gate, layout, widget plan.
+    const { root: r } = ctx(); const mxcli = flag('--mxcli', process.env.MXCLI || ''); const mpr = findMprIn(r);
+    if (!mxcli || !mpr) { console.error('usage: quality --root <project with .mpr> --mxcli EXE'); process.exit(64); }
+    const modules = userModules({ mxcli, mpr });
+    const findings = [...qualityFindings({ mxcli, mpr, modules }), ...layoutFindings({ mxcli, mpr, modules: modules || [] }), ...widgetDeliveryFindings(r, widgetUsage(r, modules))];
+    const errors = findings.filter(f => f.severity === 'error').length;
+    if (bool('--json')) print({ errors, findings }); else console.log(findings.map(f => `- [${f.severity.toUpperCase()}] ${f.rule} ${f.file}: ${f.message}`).join('\n') || 'No model-quality findings.');
+    process.exit(errors ? 1 : 0);
+  }
+  case 'design-check': {
+    // Stage 3/4 design reference and widget plan checks on their own.
+    const { root: r } = ctx(); const findings = [...designFindings(r), ...widgetPlanFindings(r), ...widgetBuildPlanFindings(r)];
+    print({ errors: findings.filter(f => f.severity === 'error').length, findings }); process.exit(findings.some(f => f.severity === 'error') ? 1 : 0);
   }
   case 'mxcli-update': {
     const dir = path.resolve(flag('--dir', process.env.MXTOX_MXCLI_DIR || defaultMxcliDir())); const r = await updateMxcli({ dir, force: bool('--force') });

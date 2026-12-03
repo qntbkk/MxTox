@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 - 2026-12-01 (fixes from the live pilots 2026-12-03)
+- Fixes found on real Mendix runs: lint warnings no longer stop the user-flow run (only errors do; `blocksUserFlows`), so a stage with warnings can still be verified and approved; `.icx/` is not linted; the toolkit check stops after 10 min with a clear "stopped after N min" error instead of a vague failure; the flow runner reports a port already in use; `flag()` refuses a missing value instead of swallowing the next option.
+- Mendix model quality in the gate (stages 5, 6, D, E), measured on the model itself: selected mxcli lint rules now fail the gate (CONV011, CONV014, MPR008, MPR010, MPR011, QUAL001, QUAL003) plus the new MXTOX001 Starlark rule (database retrieve or commit inside a loop, also through called sub-microflows, up to 3 calls deep). Marketplace and System modules are not judged. One lint run per gate.
+- The MXTOX rules live in harness/lint-rules and are copied into the project only for MxTox's own lint run, so the upstream toolkit's per-rule lint ratchet never counts them as a rise; `mxtox exec` removes any left-over copy before the toolkit write wrapper runs.
+- Layout: microflows, nanoflows and domain models of the app's own modules must be laid out (LAY001/LAY002, `mxcli layout ... --dry-run`). `mxtox exec` lays out the touched modules after every successful write; new `mxtox layout` and `mxtox quality`; sync installs a default .claude/layout-config.yaml when the project has none.
+- Design first: stage 3 needs a design reference (operator mockups, the toolkit's design/wireframes + design/prototype.html, or docs/design/prototype) with PNG screens, docs/design/DESIGN.md and prototype tokens in the mxcli theme vocabulary (DES001-DES005); from stage 5 the design theme must be created and applied (DES010/DES011); stage 6 adds the design-fidelity reviewer (role design) whenever DESIGN.md exists.
+- Widget plan: docs/progress/widget-plan.json at stage 3 (WGT001-WGT004); widgets to install or build get their own build-plan section before the modules at stage 4 (WGT010-WGT012); from stage 5 custom widgets need source and package and every planned widget must be used on a page, read from the mxcli catalog (WGT020-WGT022). New `mxtox design-check`.
+- Agents: new mxtox-mendix-design-reviewer and mxtox-mendix-widget-scout; mxtox-mendix-model-reviewer and mxtox-gate-fixer rewritten with the modelling standards and the fix for every new rule.
+
 ## 0.6.0 - 2026-11-29
 - Domain gates: Altair (operator list from the installation, same-numbers-as-Python), ml (split before fit, baseline, seed), dl (seeds, determinism, reproducibility record), webapp (accessibility + security scan)
 - review-config: 1-4 reviewers and a model per reviewer; new mxtox-cross-reviewer and mxtox-altair-reviewer

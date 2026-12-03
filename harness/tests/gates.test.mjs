@@ -12,7 +12,7 @@ import { checkMatrix, parseMatrix } from '../lib/matrix.mjs';
 import { stampReview, checkReview, checkReviews } from '../lib/review.mjs';
 import { lockTests, checkTestLock } from '../lib/testlock.mjs';
 import { loadPolicy } from '../lib/policy.mjs';
-import { runGate, renderFeedback, layout } from '../lib/gate.mjs';
+import { runGate, renderFeedback, layout, blocksUserFlows } from '../lib/gate.mjs';
 import { execModel } from '../lib/mdlexec.mjs';
 import { updateMxcli, assetName } from '../lib/mxcli.mjs';
 import { watchSources } from '../lib/watch.mjs';
@@ -25,8 +25,15 @@ const put = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.w
 const PLAN = 'Plan: build the importer, test it with real CSV files, document it. '.repeat(8);
 const traceRow = (id, acc, model, tst) => `| ${id} | text | ${acc} | ${model} | ${tst} |\n`;
 const HEAD = '| Req | Requirement | Acceptance | Model | Test |\n|---|---|---|---|---|\n';
+/** 0.7.0 stage 3 artefacts: design reference (prototype with theme tokens, screenshot, DESIGN.md) and a widget plan. */
+const designReady = (d) => {
+  put(path.join(d, 'docs/design/prototype/index.html'), '<style>:root{--mxt-brand:#0a6;--mxt-ground:#fff;--mxt-surface:#fafafa;--mxt-ink:#111;--mxt-line:#ddd;--mxt-font:Inter;--mxt-radius:6px}</style>');
+  put(path.join(d, 'docs/design/screens/orders.png'), 'png');
+  put(path.join(d, 'docs/design/DESIGN.md'), '## Visual direction\nCalm.\n## Design tokens\n:root\n## Screens\n| orders.png | Orders.Order_Overview | User |\n');
+  put(path.join(d, 'docs/progress/widget-plan.json'), JSON.stringify({ widgets: [{ need: 'Order list', screens: ['Orders'], widget: 'Data grid 2', widgetId: 'com.mendix.widget.web.datagrid.Datagrid', source: 'platform', status: 'installed' }] }));
+};
 
-const MODELS = { correctness: 'claude-opus-5-5', adversarial: 'claude-fable-5-2', security: 'claude-sonnet-5-5' };
+const MODELS = { correctness: 'claude-opus-5-5', adversarial: 'claude-fable-5-2', security: 'claude-sonnet-5-5', design: 'claude-opus-5-5' };
 const reviewAll = (d, type = 'generic', roles = ['correctness', 'adversarial', 'security']) => { const L = layout(d, type); for (const role of roles) stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer: 'r-' + role, verdict: 'PASS', role, model: MODELS[role] }); };
 
 function generic({ model = 'workspace/src/app.py', tst = 'workspace/tests/test_app.py::test_REQ_01' } = {}) {
@@ -91,6 +98,39 @@ test('review: stamp passes, later change makes it stale, hand-written PASS is re
   assert.throws(() => review(d, { reviewer: '' }), /reviewer/);
 });
 
+test('Mendix review survives regenerated runtime output and expires after a model edit', () => {
+  const d = tmp('mx-review');
+  const L = layout(d, 'mendix');
+  const reviewArgs = { file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix };
+  const model = path.join(d, 'App.mpr');
+  const runtimeFile = path.join(d, 'deployment/web/runtime.js');
+  const themeCache = path.join(d, 'theme-cache/web/theme.compiled.css');
+  const themeSource = path.join(d, 'theme/web/custom.css');
+  put(L.trace, HEAD);
+  put(model, Buffer.alloc(1_050_000, 1));
+  put(runtimeFile, '// generated runtime output');
+  put(themeCache, 'body{color:red}');
+  put(themeSource, 'body{color:red}');
+  stampReview({ ...reviewArgs, reviewer: 'delivery', verdict: 'PASS' });
+
+  put(runtimeFile, 'const password = "fixture-secret-123";');
+  put(themeCache, 'body{color:blue}');
+  put(path.join(d, '.claude/agents/mxtox-delivery-reviewer.md'), '# New bundled harness reviewer');
+  put(path.join(d, '.claude/skills/mxtox-mendix-stages/SKILL.md'), '# New bundled harness stage instructions');
+  assert.deepEqual(checkReview(reviewArgs), []);
+  assert.ok(lintTree(d, { type: 'mendix' }).some(f => f.rule === 'SEC001' && f.file === 'deployment/web/runtime.js'));
+
+  put(themeSource, 'body{color:green}');
+  assert.deepEqual(checkReview(reviewArgs).map(f => f.rule), ['REV006']);
+  put(themeSource, 'body{color:red}');
+  const setup = path.join(d, 'tests/start-app.mjs');
+  put(setup, '// A real change to the test launcher');
+  assert.deepEqual(checkReview(reviewArgs).map(f => f.rule), ['REV006']);
+  fs.unlinkSync(setup);
+  put(model, Buffer.alloc(1_050_000, 2));
+  assert.deepEqual(checkReview(reviewArgs).map(f => f.rule), ['REV006']);
+});
+
 test('gate generic: P fails then passes, attempts are counted, TBD is PENDING', () => {
   const d = tmp('gp'); const r1 = runGate({ root: d, stage: 'P', type: 'generic' });
   assert.equal(r1.status, 'FAIL'); assert.equal(r1.attempt, 1); assert.ok(r1.findings.some(f => f.rule === 'ART001'));
@@ -116,6 +156,59 @@ test('gate generic: B and V need real model/test links, clean lint, fresh review
   assert.ok(runGate({ root: d, stage: 'V', type: 'generic' }).findings.some(f => f.rule === 'DLV001'));
 });
 
+test('web readiness rejects shallow standard plans across domains and needs a planned check per trace ID', () => {
+  const d = generic();
+  const stages = ['Outcome and scope', 'Inputs and dependencies', 'Implementation sequence', 'Risks', 'Verification plan', 'Domain checks'];
+  const gate = () => runGate({ root: d, stage: 'P', type: 'generic', readiness: true });
+  put(path.join(d, 'memory/PLAN.md'), PLAN);
+  for (const domain of ['auto', 'webapp', 'altair', 'ml', 'dl', 'data', 'python', 'general']) {
+    put(path.join(d, 'task.json'), JSON.stringify({ domain }));
+    assert.equal(gate().findings.filter(f => f.rule === 'READY001').length, stages.length);
+  }
+  const text = stages.map(s => `## ${s}\nCheck recorded sample input against the documented result.\n`).join('\n');
+  put(path.join(d, 'memory/PLAN.md'), text);
+  assert.ok(gate().findings.some(f => f.rule === 'READY002' && f.req === 'REQ-01'));
+  put(path.join(d, 'memory/PLAN.md'), text.replace('## Verification plan\n', '## Verification plan\n- REQ-01: Import 3 bad rows and confirm the report lists exactly 3 rejects.\n'));
+  assert.equal(gate().status, 'PASS');
+});
+
+test('web Mendix readiness checks the evidence specific to each early stage', () => {
+  const d = tmp('readiness-mendix');
+  put(path.join(d, 'source/requirements.md'), 'Orders brief');
+  put(path.join(d, 'docs/progress/TRACE.md'), HEAD + traceRow('REQ-01', 'Given a new order the status is Open', '-', '-'));
+  put(path.join(d, 'docs/progress/build-plan.md'), '## Module: Orders\n');
+  designReady(d);
+  const sections = {
+    P: ['Outcome', 'Scope', 'Source documents'], '0': ['Priorities', 'Dependencies', 'Operator decisions'],
+    '1': ['User workflows', 'Data and integrations', 'Risks'], '2': ['Requirement coverage', 'Acceptance scenarios'],
+    '3': ['Design coverage', 'Roles and permissions', 'Failure handling', 'Visual design', 'Widgets'],
+    '4': ['Build sequence', 'Dependencies and ownership', 'Verification plan'],
+  };
+  for (const [stage, headings] of Object.entries(sections)) {
+    const file = path.join(d, `docs/progress/stage-${stage}.md`);
+    const gate = () => runGate({ root: d, stage, type: 'mendix', readiness: true });
+    put(file, PLAN);
+    assert.ok(gate().findings.some(f => f.rule === 'READY001'));
+    put(file, headings.map(h => `## ${h}\n- REQ-01: Submit an order and check the status in the Orders view for this role.\n`).join('\n'));
+    if (stage === '4') {
+      assert.ok(gate().findings.some(f => f.rule === 'READY003'));
+      put(path.join(d, 'docs/progress/build-plan.md'), '## Module: Orders\nCreate order flow after identity setup and run the status acceptance check.');
+    }
+    assert.equal(gate().status, 'PASS', stage);
+  }
+});
+
+test('only engine checks affect the no-progress retry decision', () => {
+  const d = tmp('retry-gate');
+  const gate = (engine = true) => runGate({ root: d, stage: 'P', type: 'generic', engine });
+  assert.equal(gate().retry.allowed, true);
+  gate(false);
+  assert.equal(gate().retry.allowed, false);
+  put(path.join(d, 'memory/PLAN.md'), PLAN);
+  assert.equal(gate().retry.allowed, true);
+  assert.equal(gate().retry.allowed, false);
+});
+
 test('gate generic: rounds (E4) need trace, fresh review; U and G artefacts', () => {
   const d = generic(); const r = runGate({ root: d, stage: 'E4', type: 'generic' }); assert.equal(r.status, 'FAIL'); assert.equal(r.findings[0].rule, 'REV000');
   reviewAll(d, 'generic', ['correctness', 'adversarial']); assert.equal(runGate({ root: d, stage: 'E4', type: 'generic' }).status, 'PASS');
@@ -124,6 +217,8 @@ test('gate generic: rounds (E4) need trace, fresh review; U and G artefacts', ()
   assert.equal(runGate({ root: d, stage: 'G', type: 'generic' }).status, 'FAIL');
   put(path.join(d, 'USER-GUIDE.md'), 'Guide. '.repeat(100)); put(path.join(d, 'release/FINAL-TEST.md'), '# Final\nResult: 5 PASS, 0 FAIL\n'); put(path.join(d, 'release/RELEASE-NOTES.md'), 'Release notes for this version of the product.' + ' x'.repeat(20));
   assert.equal(runGate({ root: d, stage: 'G', type: 'generic' }).status, 'PASS');
+  assert.equal(runGate({ root: d, stage: 'G', type: 'generic', userFlows: true }).findings[0].rule, 'FLOW001');
+  assert.equal(runGate({ root: d, stage: 'E4', type: 'generic', userFlows: true }).findings[0].rule, 'FLOW001');
   assert.equal(runGate({ root: d, stage: 'ZZ', type: 'generic' }).findings[0].rule, 'GATE000');
 });
 
@@ -133,7 +228,8 @@ test('gate mendix: handover, build plan, exec ledger, acceptance report, review'
   put(path.join(d, 'docs/progress/stage-1.md'), 'Analysis. '.repeat(30) + 'Open: ???'); assert.equal(stage('1').status, 'PENDING');
   put(path.join(d, 'docs/progress/TRACE.md'), HEAD + traceRow('REQ-01', 'Given a new order the status is Open', 'Orders.Order', 'tests/acc.mjs::AC-01'));
   put(path.join(d, 'docs/progress/stage-4.md'), 'Plan. '.repeat(50)); assert.ok(stage('4').findings.some(f => f.rule === 'PLAN001'));
-  put(path.join(d, 'docs/progress/build-plan.md'), '## Module: Orders\n'); assert.equal(stage('4').status, 'PASS');
+  put(path.join(d, 'docs/progress/build-plan.md'), '## Module: Orders\n'); assert.ok(stage('4').findings.some(f => f.rule === 'WGT001'));
+  designReady(d); assert.equal(stage('4').status, 'PASS');
   put(path.join(d, 'mdl/o.mdl'), 'create entity Orders.Order;'); put(path.join(d, 'tests/acc.mjs'), '// AC-01'); put(path.join(d, 'docs/progress/stage-5.md'), 'Build. '.repeat(50));
   const s5 = stage('5'); assert.deepEqual(s5.findings.map(f => f.rule), ['EXEC001', 'REV000', 'REV000', 'REV007', 'REV008']);
   new Ledger(path.join(d, '.icx/ledger.jsonl')).add({ type: 'exec', ok: true, script: 'a.mdl' });
@@ -143,8 +239,18 @@ test('gate mendix: handover, build plan, exec ledger, acceptance report, review'
   assert.equal(stage('6').findings[0].rule, 'TEST001');
   put(path.join(d, 'tests/results/acceptance.xml'), '<testsuite>' + '<testcase name="AC-01"/>'.repeat(3) + '<testcase name="x"><skipped/></testcase></testsuite>');
   assert.equal(runGate({ root: d, stage: '6', type: 'mendix', minTests: 5 }).findings[0].rule, 'TEST003');
-  reviewAll(d, 'mendix', ['security']);
+  assert.ok(runGate({ root: d, stage: '6', type: 'mendix', minTests: 3 }).findings.some(f => /design/.test(f.message)));
+  reviewAll(d, 'mendix', ['security', 'design']);
   assert.equal(runGate({ root: d, stage: '6', type: 'mendix', minTests: 3 }).status, 'PASS');
+  const engineTest = () => runGate({ root: d, stage: '6', type: 'mendix', minTests: 3, engine: true });
+  const testSetup = path.join(d, 'tests/start-app.mjs');
+  put(testSetup, '// Changed setup makes the reviews stale');
+  assert.ok(engineTest().retry.allowed);
+  const repeat = engineTest();
+  assert.equal(repeat.retry.allowed, false);
+  assert.ok(repeat.findings.every(f => f.rule === 'REV006'));
+  fs.unlinkSync(testSetup);
+  assert.equal(runGate({ root: d, stage: '6', type: 'mendix', minTests: 3, userFlows: true }).findings[0].rule, 'FLOW001');
   put(path.join(d, 'tests/results/acceptance.xml'), '<testsuite><testcase name="a"><failure/></testcase></testsuite>');
   assert.ok(runGate({ root: d, stage: '6', type: 'mendix', minTests: 1 }).findings.some(f => f.rule === 'TEST002'));
 });
@@ -257,4 +363,11 @@ test('spec-first tests: a locked test cannot be weakened or deleted without a re
   const cli = path.join(harnessDir, 'bin/mxtox.mjs'); const run = (...a) => { try { execFileSync('node', [cli, ...a], { stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
   assert.equal(run('tests-unlock', '--root', d), 64); assert.equal(run('tests-unlock', '--root', d, '--reason', 'requirement 1 changed'), 0);
   assert.deepEqual(checkTestLock({ dir: L.lockDir, lockFile: L.lock }), []);
+});
+
+test('user flows: lint warnings do not hold them back, errors do, pending reviews do not', () => {
+  // DelayWarningPilot stage D: gate PASS with four mxcli lint warnings never ran its user flows, so approval waited for ever.
+  assert.equal([{ rule: 'MXQ-CONV009', severity: 'warn' }, { rule: 'MXQ-CONV021', severity: 'warning' }].some(blocksUserFlows), false);
+  assert.equal([{ rule: 'REV005', severity: 'error' }, { rule: 'REV006', severity: 'error' }, null].some(blocksUserFlows), false);
+  assert.equal([{ rule: 'MXL001', severity: 'error' }].some(blocksUserFlows), true);
 });

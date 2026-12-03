@@ -3,12 +3,15 @@
 // from `mxcli lint`, which the gate runs when mxcli is available.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
-const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', 'dist', 'build', '.next', '.run', 'test-results', 'playwright-report', '.mxcli', 'learn-data', 'screens', 'evidence', 'outputs', 'data']);
+// .icx is the engine's own state, prompts and logs (agents may not edit it), so it is not project code.
+const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', 'dist', 'build', '.next', '.run', 'test-results', 'playwright-report', '.mxcli', '.icx', 'learn-data', 'screens', 'evidence', 'outputs', 'data']);
 const TEXT_EXT = new Set(['.md', '.txt', '.json', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.ps1', '.psm1', '.sh', '.yml', '.yaml', '.toml', '.ini', '.cfg', '.env', '.html', '.css', '.mdl', '.xml', '.cs', '.java', '.sql']);
 export const MAX_FILE = 1_000_000;
 
-export function walkFiles(root, { exts = TEXT_EXT, max = 4000 } = {}) {
+export function walkFiles(root, { exts = TEXT_EXT, max = 4000, maxFileSize = MAX_FILE } = {}) {
   const out = [];
   (function rec(d) {
     let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
@@ -16,7 +19,7 @@ export function walkFiles(root, { exts = TEXT_EXT, max = 4000 } = {}) {
       if (out.length >= max) return;
       const p = path.join(d, e.name);
       if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.git')) rec(p); }
-      else if (exts.has(path.extname(e.name).toLowerCase()) && !/package-lock\.json$|\.min\./.test(e.name)) { try { if (fs.statSync(p).size <= MAX_FILE) out.push(p); } catch { /* ignore */ } }
+      else if (exts.has(path.extname(e.name).toLowerCase()) && !/package-lock\.json$|\.min\./.test(e.name)) { try { if (fs.statSync(p).size <= maxFileSize) out.push(p); } catch { /* ignore */ } }
     }
   })(root);
   return out;
@@ -39,22 +42,41 @@ const BUILD_WORDS = /\b(?:Stage\s+\d|(?:BR|FR|NFR|AC|UC|INT)-\d{1,4}|TODO|TBD|FI
 const NON_ISO_DATE = /\b(?:\d{1,2}\/\d{1,2}\/\d{4}|\d{1,2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s\d{4})\b/;
 const USER_PROFILE_PATH = /[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"']+/i;
 const CODE_EXT = new Set(['.py', '.js', '.mjs', '.ts', '.tsx', '.ps1', '.psm1', '.sh', '.json', '.yml', '.yaml']);
+// Exact matches observed in a clean mxcli v0.34 project. Limit the examples to the stock paths.
+// Generated login labels are checked again on every run, including every other match on that line.
+const MENDIX_STOCK = new Map([
+  ['.claude/skills/manage-security/SKILL.md', '3956fc7a8690f31f3fadcf8505df8c74f6225c9a9e1e699918d4446850148c8e'],
+  ['.ai-context/skills/manage-security/SKILL.md', '3956fc7a8690f31f3fadcf8505df8c74f6225c9a9e1e699918d4446850148c8e'],
+  ['.claude/skills/rest-client/SKILL.md', 'c40b5a74c7d0d0900f7f45e8f42b688cc018c781765c3bc626e21049bcd0d10c'],
+  ['.ai-context/skills/rest-client/SKILL.md', 'c40b5a74c7d0d0900f7f45e8f42b688cc018c781765c3bc626e21049bcd0d10c'],
+  ['deployment/web/js/login_i18n.js', '5029ab32483aa1ff39ee3dc7fc22cebc5d3faf0dbe26f471e9aa8f3efc5c2825'],
+  ['deployment/web/js/login_i18n.json', '5029ab32483aa1ff39ee3dc7fc22cebc5d3faf0dbe26f471e9aa8f3efc5c2825'],
+]);
 
 /** Lint every text file under root. opts: {type: 'generic'|'mendix'} */
 export function lintTree(root, opts = {}) {
   const findings = [];
   const add = (rule, severity, file, message, line) => findings.push({ rule, severity, file: path.relative(root, file).split(path.sep).join('/'), line, message });
   const files = opts.include ? opts.include.flatMap(x => { const p = path.join(root, x); try { return fs.statSync(p).isDirectory() ? walkFiles(p) : [p]; } catch { return []; } }) : walkFiles(root);
+  // Task-scoped exceptions: <root>/.mxtox-lint-allow.json = [{"file":"rel/path","text":"exact matched text","reason":"why"}]
+  let allowed = []; try { const j = JSON.parse(read(path.join(root, '.mxtox-lint-allow.json'))); if (Array.isArray(j)) allowed = j.filter(a => a && typeof a.file === 'string' && /^[0-9a-f]{64}$/.test(a.sha256 || '') && a.reason); } catch { /* no allow-list */ }
   for (const f of files) {
     const text = read(f); const ext = path.extname(f).toLowerCase(); const rel = path.relative(root, f).split(path.sep).join('/');
     const lines = text.split(/\r?\n/);
     lines.forEach((ln, i) => {
       if (/mxtox-lint-ignore/.test(ln)) return;
       for (const [re, what, ok] of SECRETS) {
-        const m = ln.match(re);
-        if (m && (!ok || ok(m))) add('SEC001', 'error', f, `Possible ${what} in the file. Move it to an environment variable or a DPAPI secret and rotate it.`, i + 1);
+        // every match on the line is checked; a project allow-list entry skips only that exact matched text in that file
+        for (const m of ln.matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))) {
+          if (ok && !ok(m)) continue;
+          const hash = sha(m[0]);
+          if (opts.type === 'mendix' && MENDIX_STOCK.get(rel) === hash) continue;
+          if (allowed.some(a => a.file === rel && a.sha256 === hash)) continue;
+          add('SEC001', 'error', f, `Possible ${what} in the file. Move it to an environment variable or a DPAPI secret and rotate it.`, i + 1);
+        }
       }
-      if (USER_PROFILE_PATH.test(ln) && CODE_EXT.has(ext) && !/test|spec/i.test(rel)) add('PATH001', 'error', f, 'Absolute path into a user profile. Use a path relative to the project or an environment variable.', i + 1);
+      const comment = ['.sh', '.ps1', '.psm1', '.py'].includes(ext) && /^\s*#/.test(ln);
+      if (!comment && USER_PROFILE_PATH.test(ln) && CODE_EXT.has(ext) && !/test|spec/i.test(rel)) add('PATH001', 'error', f, 'Absolute path into a user profile. Use a path relative to the project or an environment variable.', i + 1);
     });
     const delivered = /(^|\/)(DELIVERY|USER-GUIDE|README)\.(md|html)$/i.test(rel);
     if (delivered && /\{\{[A-Z_]+\}\}/.test(text)) add('DOC001', 'error', f, 'Unfilled {{PLACEHOLDER}} in a delivered document.');

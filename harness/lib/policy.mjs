@@ -5,8 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT = { models: { correctness: 'claude-opus-5-5', adversarial: 'claude-fable-5-2', security: 'claude-sonnet-5-5', ml: 'claude-opus-5-5', data: 'claude-opus-5-5', ui: 'claude-sonnet-5-5', module: 'claude-opus-5-5', tests: 'claude-sonnet-5-5', cross: 'claude-fable-5-2', altair: 'claude-opus-5-5' },
-  minDistinctModels: 2, domainRoles: { ml: 'ml', dl: 'ml', data: 'data', webapp: 'ui', altair: 'altair' }, stages: {}, perModuleReview: true, specFirstTests: true };
+const DEFAULT = { models: { correctness: 'claude-opus-5-5', adversarial: 'claude-fable-5-2', security: 'claude-sonnet-5-5', ml: 'claude-opus-5-5', data: 'claude-opus-5-5', ui: 'claude-sonnet-5-5', module: 'claude-opus-5-5', tests: 'claude-sonnet-5-5', cross: 'claude-fable-5-2', altair: 'claude-opus-5-5', design: 'claude-opus-5-5' },
+  minDistinctModels: 2, domainRoles: { ml: 'ml', dl: 'ml', data: 'data', webapp: 'ui', altair: 'altair' }, stages: {}, perModuleReview: true, specFirstTests: true, designReview: true };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(String.fromCharCode(0xFEFF), '')); } catch { return null; } };
 
 export function loadPolicy(root = '') {
