@@ -13,6 +13,7 @@
 // Projects that passed stage 3 before this check existed have no widget plan: stages 5 and later then skip these checks.
 import fs from 'node:fs';
 import path from 'node:path';
+import { loadDeviations, DEVIATIONS_FILE } from './design-compare.mjs';
 
 export const SOURCES = ['core', 'platform', 'library', 'marketplace', 'custom'];
 export const STATUSES = ['installed', 'to-install', 'to-build', 'dropped'];
@@ -61,9 +62,32 @@ export function widgetPlanFindings(root) {
   return out;
 }
 
+// Words with which a design plan announces that it departs from the operator's mockups ("the pilot deliberately uses the light page",
+// "purposeful differences from the mockups"). A live task planned a light page against dark mockups in exactly these words, was
+// approved at stage 3 without anyone noticing, and cost days of rework: the operator's mockups are the target, so a departure is the
+// operator's decision, never the agent's.
+const DEPARTURE = /purposeful(?:ly)?\s+differen|deliberate(?:ly)?\s+(?:uses?|keeps?|chooses?|differs?|departs?|drops?|skips?|omits?)|(?:deviat\w+|differ\w*|depart\w*)\s+from\s+the\s+(?:operator'?s?\s+)?(?:mockups?|reference|design)|instead\s+of\s+the\s+mockups?|not\s+(?:the\s+)?same\s+as\s+the\s+mockups?/i;
+const DEPARTURE_PAGE = /^(?:\*|plan|all|design|visual direction)$/i;
+
+/**
+ * With operator mockups as the reference: DESIGN.md may not announce a departure from them unless the operator accepted it.
+ * Acceptance is a deviations.json entry for page "*" whose "decision" text is the operator's own words in the engine's decisions file
+ * (agents cannot edit it, the same proof as a per-page deviation). Without it the stage waits for a person (PENDING), with the text.
+ */
+export function departureFindings(root) {
+  if (!images(path.join(root, MOCKUP_DIR)).length) return [];
+  const design = read(path.join(root, DESIGN_FILE)); if (!design) return [];
+  const sentences = design.replace(/\r?\n/g, ' ').split(/(?<=[.!?])\s+|\s{2,}|\s\|\s/).filter(s => DEPARTURE.test(s));
+  if (!sentences.length) return [];
+  if (loadDeviations(root).some(d => DEPARTURE_PAGE.test(d.page.trim()) && d.approved)) return [];
+  const quoted = sentences.slice(0, 3).map(s => s.trim().slice(0, 240)).join(' / ');
+  const offered = loadDeviations(root).some(d => DEPARTURE_PAGE.test(d.page.trim()));
+  return [F('DES020', `${DESIGN_FILE} departs from the operator's mockups: "${quoted}". The mockups are the target, so this is the operator's decision. Ask them (follow the mockups, or accept exactly these differences); do not decide it yourself. If they accept, write their own sentence into ${DEVIATIONS_FILE} as {"page":"*","reason":"what differs","decision":"<their sentence, copied from their answer>"}: it only counts when that text appears in the operator decisions (.mxtox/decisions.md).${offered ? ` (An entry for page "*" exists, but its decision text is not in the operator decisions.)` : ''} If they want the mockups followed, remove the departure from ${DESIGN_FILE} and plan the pages as the mockups show them.`, DESIGN_FILE, 'pending')];
+}
+
 /** The design reference: operator mockups, or the agent's prototype with screenshots, described in DESIGN.md. */
 export function designFindings(root) {
-  const out = [];
+  const out = [...departureFindings(root)];
   const mockups = images(path.join(root, MOCKUP_DIR));
   const shots = images(path.join(root, SCREENS_DIR));
   if (!mockups.length) {

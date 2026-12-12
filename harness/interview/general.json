@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "type": "general",
+  "label": "General task",
+  "need": { "S01": "R", "S02": "O", "S03": "O", "S04": "R", "S05": "O", "S09": "R", "S10": "R", "S11": "R", "SX": "R", "GD": "R", "SL": "R" },
+  "reword": {
+    "S02": "Who receives or uses the result.",
+    "S03": "The steps in order, when the work has steps worth listing.",
+    "S04": "Rules, limits and quality bars, each with its number.",
+    "S05": "The material that goes in and comes out, and how the pieces relate."
+  },
+  "fields": {
+    "S02.rows": { "ask": "One row per kind of recipient: who, about how many, what they do with the result." },
+    "S03.rows": { "ask": "One row per step in order. who = the person or program doing it, state_after = what exists afterwards." },
+    "S05.things": { "ask": "One row per kind of material: name, its parts (array of names), how it relates to the others." },
+    "S10.concurrent": { "skip": true },
+    "S10.languages": { "skip": true },
+    "S10.phone": { "skip": true },
+    "S10.runtime": { "required": true }
+  },
+  "sections": [
+    {
+      "id": "GD", "title": "Audience and deliverable", "authored": true,
+      "ask": "Who gets the result and in what form.",
+      "fields": [
+        { "id": "GD.audience", "type": "text", "required": true, "ask": "Who receives the result and what they do with it." },
+        { "id": "GD.form", "type": "text", "required": true, "ask": "Form of the deliverable (document, file, tool, process) and where it is delivered." }
+      ]
+    }
+  ]
+}

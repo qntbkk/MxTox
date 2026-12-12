@@ -7,18 +7,19 @@ import crypto from 'node:crypto';
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
 // .icx is the engine's own state, prompts and logs (agents may not edit it), so it is not project code.
-const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', 'dist', 'build', '.next', '.run', 'test-results', 'playwright-report', '.mxcli', '.icx', 'learn-data', 'screens', 'evidence', 'outputs', 'data']);
-const TEXT_EXT = new Set(['.md', '.txt', '.json', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.ps1', '.psm1', '.sh', '.yml', '.yaml', '.toml', '.ini', '.cfg', '.env', '.html', '.css', '.mdl', '.xml', '.cs', '.java', '.sql']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', 'dist', 'build', '.next', '.run', 'test-results', 'playwright-report', '.mxcli', '.icx', '.mxtox', 'learn-data', 'screens', 'evidence', 'outputs', 'data']);
+export const TEXT_EXT = new Set(['.md', '.txt', '.json', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.ps1', '.psm1', '.sh', '.yml', '.yaml', '.toml', '.ini', '.cfg', '.env', '.html', '.css', '.mdl', '.xml', '.cs', '.java', '.sql']);
 export const MAX_FILE = 1_000_000;
 
-export function walkFiles(root, { exts = TEXT_EXT, max = 4000, maxFileSize = MAX_FILE } = {}) {
+// prune: optional (relative folder path with forward slashes) => true to not enter that folder (thousands of snapshot and cache files cost seconds)
+export function walkFiles(root, { exts = TEXT_EXT, max = 4000, maxFileSize = MAX_FILE, prune = null } = {}) {
   const out = [];
   (function rec(d) {
     let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
     for (const e of es) {
       if (out.length >= max) return;
       const p = path.join(d, e.name);
-      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.git')) rec(p); }
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && !e.name.startsWith('.git') && !(prune && prune(path.relative(root, p).split(path.sep).join('/')))) rec(p); }
       else if (exts.has(path.extname(e.name).toLowerCase()) && !/package-lock\.json$|\.min\./.test(e.name)) { try { if (fs.statSync(p).size <= maxFileSize) out.push(p); } catch { /* ignore */ } }
     }
   })(root);

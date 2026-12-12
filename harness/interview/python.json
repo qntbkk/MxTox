@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "type": "python",
+  "label": "Python program or library",
+  "need": { "S01": "R", "S02": "O", "S03": "R", "S04": "R", "S05": "R", "S06": "O", "S09": "R", "S10": "R", "S11": "R", "SX": "R", "PY": "R", "SL": "R" },
+  "reword": {
+    "S02": "Who or what calls it or reads its output.",
+    "S03": "The processing steps in order: input, each step, output.",
+    "S04": "Rules and limits, each with its number.",
+    "S05": "The data in and out: files, records or messages, their fields and formats.",
+    "S06": "Only when a person works with a screen or a report layout."
+  },
+  "fields": {
+    "S02.rows": { "ask": "One row per caller or reader: who or what, about how many, what they do with it." },
+    "S03.rows": { "ask": "One row per processing step in order. who = the person or program that runs it, state_after = what exists afterwards." },
+    "S05.things": { "ask": "One row per kind of input or output: name, its fields (array of names), how it relates to the others." },
+    "S10.concurrent": { "skip": true },
+    "S10.languages": { "skip": true },
+    "S10.phone": { "skip": true },
+    "S10.runtime": { "required": true }
+  },
+  "sections": [
+    {
+      "id": "PY", "title": "Interface and packaging", "authored": true,
+      "ask": "How the program is used and how it is delivered.",
+      "fields": [
+        { "id": "PY.interface", "type": "choice", "options": ["cli", "api", "library", "script"], "required": true, "ask": "How it is used: command line, API, library or single script." },
+        { "id": "PY.packaging", "type": "text", "required": true, "ask": "How it is installed and run (package, single file, container) and the Python version." }
+      ]
+    }
+  ]
+}

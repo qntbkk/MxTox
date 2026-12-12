@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "type": "data",
+  "label": "Data analysis",
+  "need": { "S01": "R", "S02": "O", "S03": "R", "S04": "R", "S05": "R", "S06": "O", "S09": "R", "S10": "R", "S11": "R", "SX": "R", "DQ": "R", "SL": "R" },
+  "reword": {
+    "S02": "Who reads the result.",
+    "S03": "The analysis steps in order: data in, cleaning, joins, calculations, output.",
+    "S04": "Business rules and definitions, each with its number (what counts as a late order, a duplicate, an outlier).",
+    "S05": "The data: tables or files, their columns, the unit of one row and how tables join.",
+    "S06": "Only when a person works with a report layout or a dashboard."
+  },
+  "fields": {
+    "S02.rows": { "ask": "One row per reader: who, about how many, what they do with the result." },
+    "S03.rows": { "ask": "One row per analysis step in order. who = the person or program that runs it, state_after = what exists afterwards." },
+    "S05.things": { "ask": "One row per table or file: name, its columns (array of names), how it joins to the others." },
+    "S10.concurrent": { "skip": true },
+    "S10.languages": { "skip": true },
+    "S10.phone": { "skip": true },
+    "S10.runtime": { "required": true }
+  },
+  "sections": [
+    {
+      "id": "DQ", "title": "Questions and output", "authored": true,
+      "ask": "The questions the analysis must answer and the form of the answer.",
+      "fields": [
+        { "id": "DQ.questions", "type": "table", "required": true, "cols": ["question"], "ask": "One row per question the analysis must answer." },
+        { "id": "DQ.output", "type": "text", "required": true, "ask": "Form of the result (report, table, chart or file) and who it is for." }
+      ]
+    }
+  ]
+}

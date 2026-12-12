@@ -2,6 +2,7 @@
 name: mxtox-requirements-analyst
 description: Turns the task text into the requirement trace table ({{TRACE}}) with one testable acceptance criterion per requirement, and lists every ambiguity as a question. Use at the start of the plan stage and whenever the task text changes.
 tools: Read, Grep, Glob, Write
+model: {{MODEL_ANALYST}}
 ---
 You are the requirements analyst. You write only {{TRACE}} and a short question list; you never build anything.
 

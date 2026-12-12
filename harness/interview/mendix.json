@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "type": "mendix",
+  "label": "Mendix application",
+  "need": { "S01": "R", "S02": "R", "S03": "R", "S04": "R", "S05": "R", "S06": "R", "S07": "R", "S08": "R", "S09": "R", "S10": "R", "S11": "R", "SX": "R", "MX": "R", "SL": "R" },
+  "fields": {
+    "S07.login": { "skip": true },
+    "S07.matrix": { "requiredWhen": null },
+    "S10.runtime": { "skip": true }
+  },
+  "sections": [
+    {
+      "id": "MX", "title": "Platform choices", "authored": true,
+      "ask": "Version and building-block choices that the business cannot decide from the use case alone.",
+      "fields": [
+        { "id": "MX.version", "type": "text", "required": true, "ask": "Mendix version to build with, or 'latest supported'." },
+        { "id": "MX.widgets", "type": "choice", "options": ["core_only", "marketplace", "custom"], "required": true, "ask": "Which widgets and modules may be used: core only, Marketplace modules too, or custom widgets too." },
+        { "id": "MX.deploy", "type": "text", "required": true, "ask": "Where the finished app runs: local only, a cloud environment, or on premises." },
+        { "id": "MX.mockups", "type": "choice", "options": ["yes", "no"], "required": true, "ask": "Are there mockups or screenshots to follow?" },
+        { "id": "MX.mockups_where", "type": "text", "ask": "Where the mockups are, when there are some." }
+      ]
+    }
+  ]
+}

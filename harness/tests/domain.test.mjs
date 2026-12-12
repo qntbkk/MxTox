@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { altairStructure, altairComparison, mlFindings, dlFindings, webappFindings, domainFindings, detectDomains, parseRmp, recordRepro } from '../lib/domain.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mxtox-dom-'));
@@ -33,6 +34,28 @@ test('altair: no .rmp at all fails; empty process fails', () => {
   assert.deepEqual(rules(altairStructure(d, path.join(d, 'workspace'))), ['ALT001']);
   put(path.join(d, 'workspace/e.rmp'), RMP(''));
   assert.deepEqual(rules(altairStructure(d, path.join(d, 'workspace'))), ['ALT007']);
+});
+test('altair: a deprecated core operator is a warning (once per class) with the replacement, never an error', () => {
+  const d = tmp(); const w = path.join(d, 'workspace');
+  put(path.join(w, 'p.rmp'), RMP(op('set_role', 'Role 1') + op('set_role', 'Role 2') + op('select_attributes', 'Pick') + op('random_forest', 'Forest') + op('blending:set_role', 'Modern') + op('read_csv', 'Read')));
+  const found = altairStructure(d, w);
+  assert.deepEqual(found.map(x => [x.rule, x.severity]), [['ALT015', 'warn'], ['ALT015', 'warn'], ['ALT015', 'warn']]);
+  assert.ok(found[0].message.includes('"set_role" (Role 1)') && found[0].message.includes('Use "blending:set_role"'), found[0].message);
+  assert.ok(found[1].message.includes('"select_attributes"') && found[1].message.includes('blending:select_attributes'));
+  assert.ok(found[2].message.includes('"random_forest"') && found[2].message.includes('Search the installed operators'), 'no replacement named: say where to look');
+  assert.ok(!found.some(x => x.severity === 'error'), 'a warning does not fail the gate');
+  assert.ok(!found.some(x => x.message.includes('Modern') || x.message.includes('"read_csv"')), 'a qualified key and a current operator are fine');
+});
+test('altair: an unknown key is still an error, and every deprecated key is also a known core key', () => {
+  const d = tmp(); const w = path.join(d, 'workspace');
+  put(path.join(w, 'p.rmp'), RMP(op('gradient_boosted_trees', 'GBT')));
+  assert.deepEqual(rules(altairStructure(d, w)), ['ALT004']);
+  const data = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
+  const core = new Set(JSON.parse(fs.readFileSync(path.join(data, 'altair-core-operators.json'), 'utf8')).operators);
+  const dep = JSON.parse(fs.readFileSync(path.join(data, 'altair-deprecated-operators.json'), 'utf8'));
+  assert.equal(dep.count, Object.keys(dep.deprecated).length);
+  for (const k of Object.keys(dep.deprecated)) assert.ok(core.has(k), `${k} is deprecated but not a core key`);
+  assert.doesNotMatch(JSON.stringify(dep), /[A-Za-z]:[\\/]|\/Users\/|\/home\//, 'the data file is public: no local path');
 });
 test('altair comparison: python original needs matching numbers', () => {
   const d = tmp(); const w = path.join(d, 'workspace');

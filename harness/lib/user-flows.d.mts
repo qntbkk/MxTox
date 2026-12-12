@@ -9,5 +9,6 @@ export interface FlowReport {
   flows?: { id: string; entry: string; expected: string; name: string; file: string; status: FlowStatus }[];
 }
 export function needsUserFlows(type: string, stage: string): boolean;
+export function flowReportFile(root: string, type: string): string;
 export function currentUserFlows(root: string, type: string, stage?: string): FlowReport;
 export function verifyUserFlows(root: string, type: string, stage: string, options?: { minTests?: number }): FlowReport;

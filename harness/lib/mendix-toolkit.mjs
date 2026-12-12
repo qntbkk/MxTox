@@ -10,7 +10,7 @@ export function toolkitCommand(script, project, args, timeout = 600000) {
   if (!bash || !fs.existsSync(script)) return { code: null, text: 'The pinned upstream toolkit or Git Bash is missing.' };
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
-    if (/^(?:ANTHROPIC_|AGENT_LLM_|ICX_LLM_|MENDIX_PAT$|MXTK_|BASH_ENV$|ENV$|SKIP_LINT$|ALLOW_UNVERIFIED$|PROJECT_ROOT$|MPR_FILE$)/i.test(key)) delete env[key];
+    if (/^(?:ANTHROPIC_|AGENT_LLM_|ICX_LLM_|MXTOX_LLM_|MENDIX_PAT$|MXTK_|BASH_ENV$|ENV$|SKIP_LINT$|ALLOW_UNVERIFIED$|PROJECT_ROOT$|MPR_FILE$)/i.test(key)) delete env[key];
   }
   Object.assign(env, { MXTK_NO_FETCH: '1', MXTK_NO_INSTALL: '1', MXTK_LINT_GATE: 'hard', ALLOW_UNVERIFIED: '0', GIT_TERMINAL_PROMPT: '0', LANG: 'C.UTF-8' });
   const child = spawnSync(bash, ['--noprofile', '--norc', script.replaceAll('\\', '/'), ...args], {

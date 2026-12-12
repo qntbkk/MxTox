@@ -16,8 +16,8 @@ function costRows(file) {
   return lines.slice(1).map(l => { const c = l.split(','); const o = {}; head.forEach((h, i) => { o[h] = c[i]; }); return { utc: o.utc, stage: o.stage, usd: Number(o.usd) || 0, tokens: (Number(o.input) || 0) + (Number(o.output) || 0) }; });
 }
 function ledgerFiles(dir) {
-  const out = []; for (const f of ['.agent/ledger.jsonl', '.icx/ledger.jsonl']) if (fs.existsSync(path.join(dir, f))) out.push(path.join(dir, f));
-  try { for (const m of fs.readdirSync(path.join(dir, 'mxapps'))) { const f = path.join(dir, 'mxapps', m, '.icx', 'ledger.jsonl'); if (fs.existsSync(f)) out.push(f); } } catch { /* none */ }
+  const out = []; for (const f of ['.agent/ledger.jsonl', '.mxtox/ledger.jsonl', '.icx/ledger.jsonl']) if (fs.existsSync(path.join(dir, f))) out.push(path.join(dir, f));
+  try { for (const m of fs.readdirSync(path.join(dir, 'mxapps'))) { for (const sd of ['.mxtox', '.icx']) { const f = path.join(dir, 'mxapps', m, sd, 'ledger.jsonl'); if (fs.existsSync(f)) out.push(f); } } } catch { /* none */ }
   return out;
 }
 const countFiles = (d) => { try { return fs.readdirSync(d).filter(f => /\.md$/i.test(f) && !/^(?:readme|_)/i.test(f)).length; } catch { return 0; } };

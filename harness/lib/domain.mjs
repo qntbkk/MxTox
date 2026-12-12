@@ -1,6 +1,6 @@
 // Domain gates (MxTox 0.6.0): rules that were only advice in the skills are now checked in code, per task domain.
-//   altair  .rmp structure, operator classes against the installed operator list, connections, seed, absolute paths,
-//           and a "same numbers as the Python original" comparison file
+//   altair  .rmp structure, operator classes against the installed operator list (deprecated ones are a warning),
+//           connections, seed, absolute paths, and a "same numbers as the Python original" comparison file
 //   ml      split before fit, no fit on the full data, baseline, seeds
 //   dl      seeds, determinism statement, pinned framework, training log, reproducibility record (two runs agree)
 //   webapp  static accessibility scan (alt, lang, labels, clickable divs) and security scan (innerHTML, eval, CORS *,
@@ -62,6 +62,12 @@ function coreOperators() {
   if (!OPS) { try { OPS = new Set(JSON.parse(read(path.join(here, '..', 'data', 'altair-core-operators.json'))).operators); } catch { OPS = new Set(); } }
   return OPS;
 }
+let DEPRECATED;
+/** Core operators that Altair AI Studio 2026.1 still loads but marks as deprecated: key -> replacement key ('' when the installation names none). */
+function deprecatedOperators() {
+  if (!DEPRECATED) { try { DEPRECATED = new Map(Object.entries(JSON.parse(read(path.join(here, '..', 'data', 'altair-deprecated-operators.json'))).deprecated)); } catch { DEPRECATED = new Map(); } }
+  return DEPRECATED;
+}
 /** Minimal well-formedness check + operator/connect extraction (no XML library needed). */
 export function parseRmp(text) {
   const issues = []; const ops = [];
@@ -93,7 +99,7 @@ const RANDOM_OPS = /^(?:split_data|cross_validation|split_validation|random_fore
 export function altairStructure(root, work) {
   const out = []; const files = walk(work, ['.rmp']);
   if (!files.length) return [F('ALT001', 'The task is an Altair AI Studio task but workspace/ contains no .rmp process.', 'workspace')];
-  const core = coreOperators();
+  const core = coreOperators(), deprecated = deprecatedOperators();
   for (const f of files) {
     const r = rel(root, f); const text = read(f); const p = parseRmp(text);
     for (const i of p.issues) out.push(F('ALT002', `${r} is not well-formed XML: ${i}.`, r));
@@ -102,9 +108,15 @@ export function altairStructure(root, work) {
     const real = p.ops.filter(o => o.cls && o.cls !== 'process');
     if (!real.length) out.push(F('ALT007', `${r} has no operators: the process does nothing.`, r));
     else if (!real.some(o => o.activated)) out.push(F('ALT007', `${r}: every operator is deactivated.`, r));
+    const warned = new Set();
     for (const o of p.ops) {
       if (!o.cls) out.push(F('ALT004', `${r}: an operator without class (name ${o.name}).`, r));
       else if (core.size && !o.cls.includes(':') && !core.has(o.cls)) out.push(F('ALT004', `${r}: operator class "${o.cls}" (${o.name}) does not exist in Altair AI Studio 2026.1 core. Check the exact key in the operator list; extension operators are written "extension:key".`, r));
+      else if (!o.cls.includes(':') && deprecated.has(o.cls) && !warned.has(o.cls)) {
+        // A warning, once per class and file: the process still loads and runs, the operator is just no longer maintained.
+        warned.add(o.cls); const use = deprecated.get(o.cls);
+        out.push(F('ALT015', `${r}: operator class "${o.cls}" (${o.name}) is deprecated in Altair AI Studio 2026.1. ${use ? `Use "${use}".` : 'Search the installed operators for its current replacement.'}`, r, 'warn'));
+      }
     }
     for (const b of p.blocks) {
       for (const [n, c] of b.names) if (c > 1) out.push(F('ALT005', `${r}: operator name "${n}" is used ${c} times in one subprocess; names must be unique.`, r));

@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { parseMatrix } from './matrix.mjs';
+import { stateDir, statePath } from './paths.mjs';
 
 const require = createRequire(import.meta.url);
 const libDir = path.dirname(fileURLToPath(import.meta.url));
@@ -13,7 +14,7 @@ const reporter = pathToFileURL(path.join(libDir, 'flow-reporter.mjs')).href;
 const playwrightReporter = path.join(libDir, 'playwright-flow-reporter.mjs');
 const contractFile = 'user-flows.json';
 const slash = file => file.split(path.sep).join('/');
-const ignoreDirs = new Set(['.git', '.icx', '.agent', 'node_modules', '.venv', '.cache', 'cache', 'test-results', 'playwright-report', '__pycache__']);
+const ignoreDirs = new Set(['.git', '.icx', '.mxtox', '.agent', 'node_modules', '.venv', '.cache', 'cache', 'test-results', 'playwright-report', '__pycache__']);
 const secretFile = /^(?:\.env(?:\.|$)|config\.local\.json$)|\.(?:dat|pem|key)$/i;
 const read = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
 const json = file => JSON.parse(read(file));
@@ -59,7 +60,7 @@ function roundInputs(root, type, stage, data, flows) {
   let round = stage;
   let dir = path.join(root, '.agent/rounds', stage);
   if (type === 'mendix') {
-    const state = json(path.join(root, '.icx/state.json'));
+    const state = json(statePath(root, 'state.json'));
     const n = Number(stage === 'D' ? state.defect_round : state.enhance_round);
     if (!Number.isInteger(n) || n < 1) throw new Error('The change round has no recorded request files.');
     round = `${stage}${n}`;
@@ -157,7 +158,7 @@ function snapshot(root, inputs, content = false) {
 }
 
 export function flowReportFile(root, type) {
-  return path.join(root, type === 'mendix' ? '.icx' : '.agent', 'user-flow-result.json');
+  return path.join(type === 'mendix' ? stateDir(root) : path.join(root, '.agent'), 'user-flow-result.json');
 }
 
 function writeResult(root, type, result) {
@@ -171,7 +172,7 @@ function writeResult(root, type, result) {
 }
 
 function attempt(root, type, stage) {
-  const state = path.join(root, type === 'mendix' ? '.icx/state.json' : '.agent/state.json');
+  const state = type === 'mendix' ? statePath(root, 'state.json') : path.join(root, '.agent/state.json');
   if (!fs.existsSync(state)) return null;
   const data = json(state);
   const stages = data.stages?.filter(s => needsUserFlows(type, String(s.id))) || [];
@@ -183,7 +184,7 @@ function runTests(root, spec, temp) {
   const output = path.join(temp, 'report.json');
   const env = { ...process.env };
   // The test process needs the project and its test fixtures. Platform messaging and model credentials stay in the engine.
-  for (const key of Object.keys(env)) if (/^(?:AGENT_LLM_|ICX_LLM_|ANTHROPIC_|MXA_(?:GITHUB_TOKEN|LINE_CONFIG_JSON|TELEGRAM_CONFIG_JSON)|NODE_(?:OPTIONS|TEST_CONTEXT)$)/i.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(?:AGENT_LLM_|ICX_LLM_|MXTOX_LLM_|ANTHROPIC_|MXA_(?:GITHUB_TOKEN|LINE_CONFIG_JSON|TELEGRAM_CONFIG_JSON)|NODE_(?:OPTIONS|TEST_CONTEXT)$)/i.test(key)) delete env[key];
   env.MXTOX_FLOW_REPORT = output;
   const dbHelper = env.MXA_PG_CREDENTIAL_HELPER;
   delete env.MXA_PG_CREDENTIAL_HELPER;
@@ -270,9 +271,27 @@ function summarizeProblems(problems) {
     : `${ids.length} required flows ${description} [${ids.slice(0, 3).join(', ')}${ids.length > 3 ? ', …' : ''}]`).join('. ');
 }
 
+// The cheap stamp (sizes and times) differs after any touch, copy or checkout, although the bytes are the same. Hashing the
+// delivery then costs seconds, so the verdict of that comparison is remembered per (task, recorded fingerprint, stamp) and,
+// when the bytes match, the recorded stamp is refreshed in the report so that the next caller, in any process, is cheap again.
+const contentVerdicts = new Map();
+function rememberVerdict(key, matches) {
+  contentVerdicts.set(key, matches);
+  if (contentVerdicts.size > 200) contentVerdicts.delete(contentVerdicts.keys().next().value);
+}
+function refreshStamp(root, type, report, raw, stamp) {
+  try {
+    const file = flowReportFile(root, type);
+    // A verification that started meanwhile has rewritten the report: leave its placeholder alone.
+    if (read(file) !== raw) return false;
+    writeResult(root, type, { ...report, stamp });
+    return true;
+  } catch { return false; }
+}
+
 export function currentUserFlows(root, type, stage) {
-  let report;
-  try { report = json(flowReportFile(root, type)); }
+  let report, raw;
+  try { raw = read(flowReportFile(root, type)); report = JSON.parse(raw); }
   catch { return { status: 'awaiting', reason: 'No recorded user-flow run for this delivery.' }; }
   const stale = reason => ({ ...report, status: 'awaiting', reason });
   if (report.version !== 1 || (stage && stage !== report.stage)) return stale('This delivery needs its own user-flow run.');
@@ -283,13 +302,25 @@ export function currentUserFlows(root, type, stage) {
     if (!/^[0-9a-f]{64}$/.test(report.fingerprint)) {
       return stale('The recorded results do not cover the required user flows.');
     }
-    if (snapshot(root, spec.inputs).stamp !== report.stamp && snapshot(root, spec.inputs, true).fingerprint !== report.fingerprint) {
-      return stale('The build, requirements or tests changed since the last run.');
+    let refreshed = '';
+    const quick = snapshot(root, spec.inputs);
+    if (quick.stamp !== report.stamp) {
+      const key = `${root}\0${report.fingerprint}\0${quick.stamp}`;
+      let matches = contentVerdicts.get(key);
+      if (matches === undefined) {
+        const full = snapshot(root, spec.inputs, true);
+        matches = full.fingerprint === report.fingerprint;
+        rememberVerdict(key, matches);
+        if (matches) refreshed = full.stamp;
+      }
+      if (!matches) return stale('The build, requirements or tests changed since the last run.');
+      refreshed ||= quick.stamp;
     }
     if (report.status !== 'passed') return stale(report.reason || 'User-flow checks did not pass.');
     if (!spec.flows.every(flow => report.flows?.some(check => check.id === flow.id && check.name === flow.name && check.status === 'passed'))) {
       return stale('The recorded results do not cover the required user flows.');
     }
+    if (refreshed && refreshStamp(root, type, report, raw, refreshed)) return { ...report, stamp: refreshed };
   } catch (error) { return stale(error.message); }
   return report;
 }

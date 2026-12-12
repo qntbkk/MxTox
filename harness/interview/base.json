@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "master": "use-case-interview.html: sections 1 to 11, Later and Open items; a test keeps the numbered titles equal to the template there",
+  "legend": "need R = required, O = optional (decide it or mark it not_applicable with a reason). Field types: text, quantity {value, unit}, choice (one of options), list (array of short texts), table (one item per row, columns in cols, a trailing ? marks an optional column).",
+  "sizes": {
+    "S": { "label": "Small", "people": 2, "information": 5, "screens": 5 },
+    "M": { "label": "Medium", "people": 5, "information": 10, "screens": 10 },
+    "L": { "label": "Large", "people": 5, "information": 10, "screens": 10, "slice": true }
+  },
+  "rules": [
+    "Read the digest first. Never ask what a file already answers.",
+    "Write only what you read or were told. Every decided item cites a source: a file (ref = path from the digest, quote = exact words from it) or an operator answer (ref = answer id, quote = words from it). Code checks every quote.",
+    "A fact you cannot source (how many, how much, who, which limit, a name) goes to questions_for_operator in plain business words, with no suggested value. Leave the section open.",
+    "A choice (how it should work) becomes an assumption row with your suggestion and an item whose source type is assumed. It counts only after the operator says yes.",
+    "Never invent people, screens, reports or numbers. Never write 'standard approval flow' or 'as usual': give names, order and amounts.",
+    "Two sources that disagree: record a contradiction with both quotes and ask which is true. Never pick one silently.",
+    "Keep version 1 inside the size. Extra features go to Later with the reason. Sites, companies and departments never go to Later.",
+    "Every step names who does it and the state afterwards. Cover the exceptions: reject, cancel, resubmit, urgent cases, people away.",
+    "Do not ask the same unknown twice. Record an assumption with who confirms it and move on.",
+    "Use the user's words in questions. No platform or technology names, and do not decide the technology: that is a later stage.",
+    "Write one requirement BP-nn per testable behaviour. Its acceptance sentence names a concrete number or something observable.",
+    "Write only MyMxTox/interview.json. Then run the finish command and repair what it reports."
+  ],
+  "output": "{\"schema\":1,\"domain\":\"only when the set asks for it\",\"title\":\"short name\",\"sections\":[{\"id\":\"S01\",\"status\":\"decided|open|not_discussed|not_applicable\",\"reason\":\"only for not_applicable\",\"items\":[{\"field\":\"S01.problem\",\"value\":\"text | {value,unit} | [..] | {col:value}\",\"source\":{\"type\":\"file|operator|assumed\",\"ref\":\"path | answer id | assumption id\",\"quote\":\"exact words\"}}]}],\"assumptions\":[{\"id\":\"A1\",\"section\":\"S04\",\"field\":\"S04.rows\",\"open_item\":\"what is missing\",\"assumption\":\"what the build will use\",\"who_confirms\":\"name or role\"}],\"contradictions\":[{\"id\":\"C1\",\"section\":\"S04\",\"text\":\"question to the operator that quotes both\",\"sources\":[{\"type\":\"file\",\"ref\":\"path\",\"quote\":\"words\"}]}],\"questions_for_operator\":[{\"id\":\"Q1\",\"section\":\"S10\",\"field\":\"S10.volume\",\"text\":\"question in business words\"}],\"requirements\":[{\"id\":\"BP-01\",\"section\":\"S03\",\"text\":\"what must be possible\",\"acceptance\":\"testable sentence\",\"source\":{\"type\":\"file\",\"ref\":\"path\",\"quote\":\"words\"}}]}",
+  "sections": [
+    {
+      "id": "S01", "title": "Problem today",
+      "ask": "How the work runs now, what goes wrong, and one number that shows it.",
+      "fields": [
+        { "id": "S01.problem", "type": "text", "required": true, "ask": "How it works today and what goes wrong." },
+        { "id": "S01.number", "type": "quantity", "required": true, "ask": "One number that shows the problem, with its unit (for example a duration or a monthly volume)." }
+      ]
+    },
+    {
+      "id": "S02", "title": "People",
+      "ask": "Who uses it, about how many, and what each kind of person does.",
+      "fields": [
+        { "id": "S02.rows", "type": "table", "required": true, "cols": ["who", "how_many", "does"], "ask": "One row per kind of person: who, about how many (a number or a range), what they do." }
+      ]
+    },
+    {
+      "id": "S03", "title": "Steps",
+      "ask": "The steps in order, one actor per step, and the state afterwards, including reject, cancel and resubmit.",
+      "fields": [
+        { "id": "S03.rows", "type": "table", "required": true, "cols": ["step", "who", "does", "state_after"], "ask": "One row per step in order." },
+        { "id": "S03.exceptions", "type": "text", "required": true, "ask": "Exceptions: reject, cancel, resubmit, urgent cases, people away." }
+      ]
+    },
+    {
+      "id": "S04", "title": "Rules and limits",
+      "ask": "Every rule with its number, one rule per row.",
+      "fields": [
+        { "id": "S04.rows", "type": "table", "required": true, "cols": ["rule", "when", "then"], "ask": "One row per rule: the rule, when it applies, what happens (with the number)." }
+      ]
+    },
+    {
+      "id": "S05", "title": "Information",
+      "ask": "Each kind of thing that is kept, its fields and how the kinds relate.",
+      "fields": [
+        { "id": "S05.things", "type": "table", "required": true, "cols": ["name", "fields", "relations?"], "ask": "One row per kind of thing: its name, its fields (array of names), how it relates to the others." }
+      ]
+    },
+    {
+      "id": "S06", "title": "Screens",
+      "ask": "One text wireframe per main screen, and who uses it.",
+      "fields": [
+        { "id": "S06.screens", "type": "table", "required": true, "cols": ["name", "wireframe", "used_by"], "ask": "One row per main screen: name, a text wireframe, who uses it." }
+      ]
+    },
+    {
+      "id": "S07", "title": "Who may see and do what",
+      "ask": "For each action, which kind of person may do it.",
+      "fields": [
+        { "id": "S07.login", "type": "choice", "options": ["yes", "no"], "required": true, "ask": "Do people sign in?" },
+        { "id": "S07.matrix", "type": "table", "required": true, "requiredWhen": { "field": "S07.login", "equals": "yes" }, "cols": ["action", "person", "allowed"], "colEnum": { "allowed": ["yes", "no", "own"] }, "ask": "One row per action and kind of person: yes, no, or own (only their own records)." }
+      ]
+    },
+    {
+      "id": "S08", "title": "Sites, companies, departments",
+      "ask": "Does one app serve several sites or companies, and who sees across them?",
+      "fields": [
+        { "id": "S08.multi", "type": "choice", "options": ["one", "several"], "required": true, "ask": "One site, company or department, or several?" },
+        { "id": "S08.count", "type": "quantity", "required": true, "ask": "How many, with the unit (sites, companies, departments)." },
+        { "id": "S08.cross_viewers", "type": "text", "ask": "Who sees across them, if several." }
+      ]
+    },
+    {
+      "id": "S09", "title": "Other systems",
+      "ask": "Other systems it talks to, what is needed from each, read or write, and who to ask. 'none' is a valid answer.",
+      "fields": [
+        { "id": "S09.rows", "type": "table", "required": true, "noneOk": true, "cols": ["system", "need", "direction", "who_to_ask"], "colEnum": { "direction": ["read", "write", "both"] }, "ask": "One row per system, or one row with system 'none'." }
+      ]
+    },
+    {
+      "id": "S10", "title": "Numbers, languages, phones, keeping records",
+      "ask": "Volumes, how many at the same time, languages, phone use, how long records are kept.",
+      "fields": [
+        { "id": "S10.volume", "type": "quantity", "required": true, "ask": "Volume (records, requests or files) with the period in the unit." },
+        { "id": "S10.concurrent", "type": "quantity", "required": true, "ask": "People at the same time, unit 'people'." },
+        { "id": "S10.languages", "type": "list", "required": true, "ask": "Languages of the interface." },
+        { "id": "S10.phone", "type": "choice", "options": ["no", "browser", "offline"], "required": true, "ask": "Phone use: no, in the phone browser, or offline." },
+        { "id": "S10.runtime", "type": "text", "ask": "How often it runs and how long one run may take." },
+        { "id": "S10.retention", "type": "text", "required": true, "ask": "How long records are kept." }
+      ]
+    },
+    {
+      "id": "S11", "title": "Data on day one",
+      "ask": "What has to be in place on the first day, and from where.",
+      "fields": [
+        { "id": "S11.what", "type": "text", "required": true, "ask": "Which data must exist on day one (open items, master lists, samples)." },
+        { "id": "S11.from", "type": "text", "required": true, "ask": "Where it comes from." }
+      ]
+    },
+    {
+      "id": "SX", "title": "Environment and constraints", "authored": true,
+      "ask": "Where it runs, with which tools, within which limits, and how secrets are handled.",
+      "fields": [
+        { "id": "SX.tools", "type": "text", "required": true, "ask": "Tools, languages and versions that must be used or avoided." },
+        { "id": "SX.runs_on", "type": "text", "required": true, "ask": "Where it runs (this PC, a server, a browser, the cloud) and who starts it." },
+        { "id": "SX.limits", "type": "text", "required": true, "ask": "Runtime, cost and size limits." },
+        { "id": "SX.secrets", "type": "text", "required": true, "ask": "Secrets and personal data: where keys live, what must never be written to a file or log." }
+      ]
+    },
+    {
+      "id": "SL", "title": "Later (not in version 1)",
+      "ask": "What waits for a later version, and why. 'none' is a valid answer.",
+      "fields": [
+        { "id": "SL.items", "type": "table", "required": true, "noneOk": true, "cols": ["feature", "why_waits"], "ask": "One row per feature that waits, or one row with feature 'none'." }
+      ]
+    },
+    { "id": "SA", "title": "Open items and assumptions", "derived": true }
+  ]
+}

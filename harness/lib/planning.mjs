@@ -36,7 +36,9 @@ export function planningFindings(L, type, stage) {
     try {
       const task = JSON.parse(read(path.join(L.root, 'task.json')));
       const plan = JSON.parse(read(path.join(L.root, '.agent/results/stage-P.json')));
-      if ((task.domain === 'auto' || !task.domain) && !['altair', 'webapp', 'ml', 'dl', 'data', 'python', 'general'].includes(plan.domain)) {
+      const known = ['altair', 'webapp', 'ml', 'dl', 'data', 'python', 'general'];
+      const interviewed = (() => { try { return JSON.parse(read(path.join(L.root, 'MyMxTox/manifest.json'))).domain; } catch { return ''; } })();   // MyMxTox: the interview already classified the task
+      if ((task.domain === 'auto' || !task.domain) && !known.includes(plan.domain) && !known.includes(interviewed)) {
         out.push({ rule: 'READY005', severity: 'error', file: '.agent/results/stage-P.json', message: 'Save the primary task type in the Plan result as domain.' });
       }
     } catch { /* The engine already checks whether the result exists and can be read. */ }

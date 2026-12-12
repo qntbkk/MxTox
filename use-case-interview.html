@@ -1,0 +1,415 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Use case interview</title>
+<style>
+:root{--bg:#fff;--fg:#14141a;--dim:#5b5b66;--line:#e3e3ea;--card:#f6f6f9;--code:#eef0f4;--blue:#2f6fd6;--petrol:#00877f;--green:#1f8a3b;--orange:#b86200;--violet:#6f4fd6;--grey:#55606e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#06060c;--fg:#f2f2f5;--dim:#a0a0ad;--line:#26262e;--card:#101018;--code:#0b0d12;--blue:#5AA5FF;--petrol:#00C1B6;--green:#3ec46d;--orange:#FF9000;--violet:#A98BFF;--grey:#9aa4b2}}
+:root[data-theme="dark"]{--bg:#06060c;--fg:#f2f2f5;--dim:#a0a0ad;--line:#26262e;--card:#101018;--code:#0b0d12;--blue:#5AA5FF;--petrol:#00C1B6;--green:#3ec46d;--orange:#FF9000;--violet:#A98BFF;--grey:#9aa4b2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:40px 16px 60px}
+h1{font-size:32px;margin:0} .lead{color:var(--dim);margin:4px 0 22px}
+.flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px;font-weight:600}
+.flow span{padding:6px 14px;border-radius:999px;border:1.5px solid var(--c);color:var(--c)} .flow i{color:var(--dim);font-style:normal}
+.legend{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;margin-bottom:30px}
+.legend{gap:14px 28px}.grp{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.legend{flex-direction:column;align-items:flex-start}
+.legend b{font-size:13px;color:var(--dim);margin-right:4px;text-transform:uppercase;letter-spacing:.08em}
+.place{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius:8px;
+  color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.stage{border:1px solid var(--line);border-top:5px solid var(--c);border-radius:14px;background:var(--card);padding:6px 22px 10px;margin-bottom:22px}
+.stage header{display:flex;align-items:baseline;gap:12px;padding:14px 0 8px}
+.mark{font-size:22px;color:var(--c);font-weight:700} .stage h2{margin:0;font-size:22px} .sub{color:var(--dim);font-size:14px}
+.step{display:grid;grid-template-columns:34px 190px 1fr;gap:14px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}
+.num{width:28px;height:28px;border-radius:50%;background:var(--c);color:var(--bg);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+.where{padding-top:2px} .t{font-weight:650;font-size:17px} .d{color:var(--dim);font-size:15px;margin-top:2px}
+a{color:var(--blue)} code{font-family:ui-monospace,Menlo,monospace;font-size:13.5px;background:var(--code);padding:1px 5px;border-radius:4px}
+.btn{display:inline-block;margin:8px 8px 0 0;font-size:14px;font-weight:600;text-decoration:none;padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.prompt{position:relative;margin-top:10px;border:1px solid color-mix(in srgb,var(--petrol) 40%,var(--line));border-left:4px solid var(--petrol);border-radius:8px;background:var(--code)}
+.prompt pre{margin:0;padding:12px 14px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:9.5em;overflow:auto}
+.prompt button{position:absolute;top:8px;right:8px;font:600 12.5px Inter,system-ui,sans-serif;padding:4px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+.foot{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+.box{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:14px 18px} .box h3{margin:0 0 4px;font-size:16px} .box p{margin:0;color:var(--dim);font-size:15px}
+@media (max-width:760px){.grp.in{padding-left:0;border-left:0}.step{grid-template-columns:30px 1fr}.where{grid-column:2}.what{grid-column:2}.foot{grid-template-columns:1fr}}
+.sub2{font:600 12px/1 ui-monospace,monospace;color:var(--dim);margin:10px 0 4px;letter-spacing:.06em;text-transform:uppercase}
+.note{margin:12px 0 4px;padding:12px 16px;border:1px dashed var(--line);border-radius:12px;color:var(--dim);font-size:15px}
+.clicks{border-collapse:collapse;margin:6px 0 8px;font-size:14.5px}.clicks td{border-top:1px solid var(--line);padding:5px 14px 5px 0;vertical-align:top}.clicks td:first-child{color:var(--dim)}
+
+.doc h1{margin-bottom:6px}.doc h2{font-size:22px;margin:34px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+.doc h3{font-size:17px;margin:22px 0 6px}.doc p,.doc li{max-width:78ch}
+.doc table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:15px;display:block;overflow-x:auto}
+.doc th,.doc td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+.doc th{background:var(--card)}.doc blockquote{margin:12px 0;padding:10px 16px;border-left:4px solid var(--orange);background:var(--card);border-radius:6px}
+.doc details{margin:14px 0;padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.doc summary{cursor:pointer;font-weight:650}.doc .prompt pre{max-height:none}
+.crumb{font-size:14px;margin-bottom:18px}.meta{color:var(--dim);font-size:13px;border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin-bottom:18px}
+</style></head><body><main class="doc"><div class="crumb"><a href="../START-HERE.html">← Start here</a></div><div class="meta"><b>AI skill.</b> name: use-case-interview<br>description: Use when a business user (not a developer) has an app idea, a spreadsheet process or a rough request, and it has to become a use case document complete enough to build from without them in the room, for example before an overnight build or a pipeline kick-off. Also use when someone asks to be grilled on the scope of an app idea, or wants a clickable prototype of their idea to test.</div><h1>Use case interview</h1>
+<h2>Overview</h2>
+<p>Interview a business user in rounds until their idea is a use case document that a build
+can start from with nobody there to ask, plus a clickable prototype they have tested.
+The document, not the conversation, is what gets built. Anything not written in it gets
+guessed. The prototype only shows the document; it never decides anything on its own.</p>
+<p>You talk to a business user. Use their words: "request", "approve", "screen", "list".
+Never say entity, API, database, microflow, role-based access, or name any platform.</p>
+<h2>The document</h2>
+<p>Fill the template at the end of this file. Eleven sections, each with a status:</p>
+<ul>
+<li>🟢 <strong>decided</strong>: concrete enough to build from, with names and numbers. An assumption
+  the user accepted counts as decided; it stays listed in the assumptions table.</li>
+<li>🟠 <strong>open</strong>: something that would change what gets built is missing, conflicting, or
+  assumed without the user's yes. A missing headcount or title is not enough for 🟠.</li>
+<li>⚪ <strong>not discussed</strong></li>
+</ul>
+<p>Every section gets one. A section the user never mentioned is ⚪, not skipped.</p>
+<h2>The route: five steps, and the user always knows where they are</h2>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What happens</th>
+<th>Done when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Size and depth</td>
+<td>The user picks Small, Medium or Large, and Interview me or Ideate for me</td>
+<td>both picked</td>
+</tr>
+<tr>
+<td>2. Interview</td>
+<td>Rounds of 3 to 5 questions, or one round and a draft</td>
+<td>no section is ⚪</td>
+</tr>
+<tr>
+<td>3. Show it back</td>
+<td>The step list and a text wireframe per main screen</td>
+<td>the user corrected them</td>
+</tr>
+<tr>
+<td>4. Prototype and test</td>
+<td>A clickable prototype, then a test round with tasks</td>
+<td>one full test run with no changes</td>
+</tr>
+<tr>
+<td>5. Ready and hand-off</td>
+<td>Status line, then what to do next</td>
+<td>the user has the document and the prototype</td>
+</tr>
+</tbody>
+</table>
+<p>Start every message with one line that says where you are, for example
+<code>Step 2 of 5 · Interview, round 3 · 6 🟢 · 4 🟠 · 1 ⚪</code>.
+End every message with what the user should do now, in one sentence.
+Business users do not know this process; you lead it. Never leave them with "what now?".</p>
+<h2>Step 1: size and depth</h2>
+<p>Open with one message that asks two choices and the rough idea. Do not start the rounds
+before the user has picked; if they skip it, use Medium and Interview me.</p>
+<p><strong>How big should version 1 be?</strong></p>
+<table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Version 1 holds</th>
+<th>Fits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Small</td>
+<td>1 to 2 kinds of user, up to 5 kinds of information, up to 5 screens</td>
+<td>a first try, one evening</td>
+</tr>
+<tr>
+<td>Medium</td>
+<td>3 to 5 kinds of user, up to 10 kinds of information, up to 10 screens</td>
+<td>one night's build (default)</td>
+</tr>
+<tr>
+<td>Large</td>
+<td>more than Medium</td>
+<td>split into slices; the interview shapes slice 1 in Medium size and lists the rest under Later</td>
+</tr>
+</tbody>
+</table>
+<p><strong>How much do you want to answer?</strong></p>
+<ul>
+<li><strong>Interview me</strong> (default): rounds of questions until every section is green.</li>
+<li><strong>Ideate for me</strong>: one round of basic questions only: what the app is for, who uses it,
+  how many sites or departments, and anything that must be in it. Then you draft every
+  section yourself, as a sensible first version for that size. Everything you came up with
+  goes into the assumptions table and the section stays 🟠 until the user agrees. Show the
+  draft, then ask for one reply: "OK to all, or tell me what is wrong." The user can switch
+  to Interview me for any section.</li>
+</ul>
+<h2>Steps 2 and 3: interview, then show it back</h2>
+<ol>
+<li><strong>Start with what exists.</strong> Ask for the rough idea and any files: today's Excel, forms,
+   email examples, screenshots. Read them before asking anything. Do not ask what a file
+   already answers.</li>
+<li><strong>Ask in rounds of 3 to 5 numbered questions.</strong> Each question carries your suggested
+   answer, so the user can reply "yes to 1 and 3":
+   <code>1. Who approves a request above 5,000 euro? ➡️ My suggestion: department head, then plant manager.</code>
+   Suggest only for choices (how should it work?). For facts (how many, how much, who,
+   which limit) ask without a suggestion: a rushed user says "yes" to a made-up number.
+   Keep it to 5 questions, even when there is more to ask.</li>
+<li><strong>Work through the sections in order</strong>: problem, people, steps, rules, information,
+   screens, who sees what, sites, other systems, numbers, existing data, out of scope.
+   One topic family per round. Later rounds follow up on earlier answers.</li>
+<li><strong>Turn vague into concrete.</strong> "The normal approval" is not an answer. Ask who, in which
+   order, above which amount. Every rule needs its number. Every step needs who does it
+   and what state the request is in afterwards.
+   Then ask for the exceptions every process has: urgent cases, emergencies, special
+   items, people on leave. Exceptions are where most hidden rules sit.</li>
+<li><strong>Catch contradictions.</strong> Keep a running list of what was said. When a new answer
+   disagrees with an earlier one, quote both and ask which is true, or whether both are
+   (two different things). Never pick one silently.</li>
+<li><strong>Do not make the user guess technical things.</strong> If they say "IT would know", write it
+   down as an open item with the person's name. Never invent how another system works.</li>
+<li><strong>Guard the first version.</strong> It has to fit the size the user picked (Medium if they did
+   not pick), with other systems read-only or later. When the user adds more (contracts, invoices, reporting suites), propose moving
+   it to <strong>Later</strong> and get a yes.
+   Sites, companies and departments are the exception: never suggest "one site now, the
+   others later". Adding a site afterwards reshapes every list and screen. Ask how many
+   there are and who sees across them, and build for that from version 1.</li>
+<li><strong>Show it back.</strong> Once steps and screens are known, show the step list and one text
+   wireframe per main screen, and ask what is wrong. People correct a picture faster than
+   they answer a question.</li>
+<li><strong>Write only what you heard.</strong> Every line in the document either came from the user
+   or sits in the assumptions table with a number. Do not add people, screens, reports
+   or dashboards they did not ask for. If you think one is needed, ask.</li>
+<li><strong>Accept "I don't know".</strong> Do not ask the same thing again in other words. Offer a rough
+   range to pick from ("fewer than 50, 50 to 500, more than 500?"), or write it as an open
+   item with the assumption the build will use, and move on. The user can say "use your
+   assumptions" at any time.</li>
+<li><strong>When time runs out, write anyway.</strong> If the user has to leave, do not ask more
+   questions. Write the document with what you have. For each 🟠 or ⚪ item, write the
+   assumption the build will use, then ask for one reply: "OK to all assumptions, or tell
+   me which number is wrong."</li>
+</ol>
+<h2>Step 4: prototype and test round</h2>
+<p>Start once steps and screens are known and the user corrected the text wireframes.</p>
+<p><strong>Build it.</strong> One self-contained HTML page: made-up but realistic data, a "View as" switcher
+for every kind of user, and every step from start to finish, including reject and resubmit.
+Only what the document says. If the user brought a prototype or mockup, change that one
+instead of starting over. If your chat can show the page (an artifact, a canvas), show it
+there; otherwise give it as <code>prototype.html</code> to open in a browser. Put its name or link in
+the document header.</p>
+<p><strong>Test it with tasks, not "what do you think?".</strong> Give 3 to 5 tasks that walk the whole
+process across the roles, then ask the same three questions:</p>
+<div class="prompt"><button onclick="cp(this)">Copy</button><pre>Try this:
+1. As a new supplier: register.
+2. As the buyer: approve it, then send a request for quotes.
+3. As the supplier: send a quote.
+4. As the buyer: compare the quotes and award one.
+
+Then tell me:
+a. Where did you get stuck or surprised?
+b. What is missing that you need on day one?
+c. What is there that you would not miss?
+</pre></div>
+<p>Every answer changes the document first, then the prototype. A prototype that shows
+something the document does not say is a bug. Then send the new version and run the
+tasks again. Testing ends after one full run with no changes.</p>
+<p>The user can skip the prototype ("no prototype"). Write that in the document header.</p>
+<h2>Step 5: ready and hand-off</h2>
+<p>Print the status line (see Ready check), then tell the user exactly what comes next:</p>
+<ul>
+<li>In any chat: save the document and the prototype. Set up the project with the
+  configuration prompt, put both files in <code>sources/</code>, then paste the start prompt.</li>
+<li>Already in a project: save both into <code>sources/</code>, then paste the start prompt.</li>
+</ul>
+<p>Do not offer to build the app in this conversation. The pipeline builds it.</p>
+<h2>When the user already has a document</h2>
+<p>Their document is the base. Add to it; never replace it.</p>
+<ul>
+<li>Keep every line they wrote, in their words. Do not delete, shorten or reword it.</li>
+<li>Add under their own headings. Mark each addition with ➕ so they see what is new.</li>
+<li>Sections from the template that their document does not cover go at the end, under
+  "Added in the interview", with their status.</li>
+<li>When an answer disagrees with their text, quote both and ask. After the answer, mark
+  their old line ✏️ with the new decision next to it. Do not remove it.</li>
+<li>Put the status line at the top, for example <code>Status: 8 🟢 · 2 🟠 · 1 ⚪</code>.</li>
+<li>Save it as a new version next to the original (for example <code>&lt;name&gt;-v2.md</code>), unless they
+  ask you to overwrite. Both go into the build.</li>
+</ul>
+<h2>Ready check</h2>
+<p>End by printing the status line, for example:</p>
+<p><code>Ready: 11 🟢 · 0 🟠 · 0 ⚪ · prototype tested → goes into the build, 4 accepted assumptions</code></p>
+<ul>
+<li>All 🟢 and the prototype tested (or skipped on purpose): ready.</li>
+<li>Assumptions count as accepted only after an explicit OK ("OK to all", "yes, 1 to 12").
+  "Ok, what now?" is not an OK: ask once, with the list.</li>
+<li>Any 🟠 or ⚪: not ready. Book a scope session, or get the user's yes on the
+  assumptions, which turns those sections 🟢.</li>
+</ul>
+<h2>Common mistakes</h2>
+<table>
+<thead>
+<tr>
+<th>Mistake</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Starting the rounds before size and depth are picked</td>
+<td>Ask both in the first message</td>
+</tr>
+<tr>
+<td>Ideate for me, drafted sections marked 🟢</td>
+<td>🟠 with every idea in the assumptions table, until the user agrees</td>
+</tr>
+<tr>
+<td>Taking "ok, what now?" as OK to all assumptions</td>
+<td>Ask once, with the list</td>
+</tr>
+<tr>
+<td>Leaving the user at "what now?"</td>
+<td>Step line on top, one next action at the end</td>
+</tr>
+<tr>
+<td>Text wireframes only, nothing to click</td>
+<td>Clickable prototype, link in the document</td>
+</tr>
+<tr>
+<td>New prototype when they brought one</td>
+<td>Change theirs</td>
+</tr>
+<tr>
+<td>"What do you think?" about the prototype</td>
+<td>3 to 5 tasks, then the same three questions</td>
+</tr>
+<tr>
+<td>Fixing the prototype, not the document</td>
+<td>Document first, then prototype</td>
+</tr>
+<tr>
+<td>Offering to build the app in the chat</td>
+<td>Hand off: configuration prompt, sources/, start prompt</td>
+</tr>
+<tr>
+<td>One long question list up front</td>
+<td>3 to 5 per round, suggestions on choices only</td>
+</tr>
+<tr>
+<td>"My suggestion: about 200 a month"</td>
+<td>Ask for the number; never suggest a fact</td>
+</tr>
+<tr>
+<td>Writing "standard approval flow"</td>
+<td>Names, order, amounts</td>
+</tr>
+<tr>
+<td>Two answers disagree, document keeps the later one</td>
+<td>Quote both, ask</td>
+</tr>
+<tr>
+<td>Filling a gap with a plausible guess, unmarked</td>
+<td>🟠 with the assumption written out</td>
+</tr>
+<tr>
+<td>Asking the same unknown again in other words</td>
+<td>Offer a range, or log an assumption and move on</td>
+</tr>
+<tr>
+<td>Asking about SAP fields, APIs, logins</td>
+<td>"IT to confirm" item with a name</td>
+</tr>
+<tr>
+<td>Accepting every feature into version 1</td>
+<td>Move to Later, get a yes</td>
+</tr>
+<tr>
+<td>Never asking about urgent cases or exceptions</td>
+<td>One round on exceptions after the steps</td>
+</tr>
+<tr>
+<td>Skipping volumes, record keeping, data on day one</td>
+<td>They are sections 10 and 11; ask</td>
+</tr>
+<tr>
+<td>Adding a dashboard or admin role nobody asked for</td>
+<td>Ask first, or leave it out</td>
+</tr>
+<tr>
+<td>"One site for version 1, others later"</td>
+<td>Ask how many sites; build for all of them</td>
+</tr>
+<tr>
+<td>Screens described in words only</td>
+<td>Text wireframe, shown to the user</td>
+</tr>
+<tr>
+<td>Stopping when the user leaves, no document</td>
+<td>Write it, list assumptions, ask for one OK</td>
+</tr>
+</tbody>
+</table>
+<h2>The template</h2>
+<p>Copy this structure for the use case document.</p>
+<div class="prompt"><button onclick="cp(this)">Copy</button><pre># Use case: &lt;app name&gt;
+
+Owner: &lt;name, team&gt; · Date: &lt;date&gt; · Status: &lt;n 🟢 · n 🟠 · n ⚪&gt;
+Prototype: &lt;file name or link, &quot;none yet&quot; or &quot;skipped&quot;&gt;
+
+## 1. Problem today 🟢/🟠/⚪
+How the work runs now, what goes wrong, and one number that shows it
+(for example: approvals take 1 to 2 weeks, about 350 requests a month).
+
+## 2. People 🟢/🟠/⚪
+| Who | About how many | What they do in the app |
+|---|---|---|
+
+## 3. Steps 🟢/🟠/⚪
+Numbered, one actor per step, and the state the item is in afterwards.
+Include what happens on reject, cancel and resubmit.
+
+| # | Who | Does what | Item is now |
+|---|---|---|---|
+
+## 4. Rules and limits 🟢/🟠/⚪
+Every rule with its number. One rule per row.
+
+| Rule | When | Then |
+|---|---|---|
+
+## 5. Information 🟢/🟠/⚪
+Each kind of thing the app keeps, its fields, and how they relate
+(for example: a request has many lines; each line has quantity, unit, price).
+
+## 6. Screens 🟢/🟠/⚪
+One text wireframe per main screen, then who uses it.
+
+```
++------------------------------------------+
+| &lt;screen name&gt;                            |
+| ...                                      |
++------------------------------------------+
+```
+
+## 7. Who may see and do what 🟢/🟠/⚪
+| Action | &lt;person 1&gt; | &lt;person 2&gt; | ... |
+|---|---|---|---|
+
+## 8. Sites, companies, departments 🟢/🟠/⚪
+Does one app serve several sites or companies? Who sees across them?
+
+## 9. Other systems 🟢/🟠/⚪
+| System | What we need from it | Read or write | Who to ask |
+|---|---|---|---|
+
+## 10. Numbers, languages, phones, keeping records 🟢/🟠/⚪
+Volumes, users at the same time, languages, phone use, how long records are kept.
+
+## 11. Data on day one 🟢/🟠/⚪
+What has to be in the app on the first day (open items, master lists) and from where.
+
+## Later (not in version 1)
+- &lt;feature&gt;: &lt;why it waits&gt;
+
+## Open items and assumptions
+| # | Section | Open item | Assumption the build will use | Who confirms |
+|---|---|---|---|---|
+</pre></div></main>
+<script>
+function cp(b){const t=b.nextElementSibling.innerText;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1500)}).catch(()=>{const r=document.createRange();r.selectNodeContents(b.nextElementSibling);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent="Selected: press Ctrl/Cmd+C"})}
+</script></body></html>

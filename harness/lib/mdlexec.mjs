@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { Ledger } from './ledger.mjs';
 import { toolkitCommand, toolkitGate, upstreamMode } from './mendix-toolkit.mjs';
 import { applyLayout, modulesInScript, removeTransientRules, userModules } from './mendix-quality.mjs';
+import { statePath } from './paths.mjs';
 
 const defaultRun = (exe, args, cwd) => {
   try { return { code: 0, out: execFileSync(exe, args, { cwd, encoding: 'utf8', timeout: 600000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }) }; }
@@ -42,7 +43,7 @@ export function interpretExecResult(text, exitCode) {
 export function findMpr(project) { try { const f = fs.readdirSync(project).find(x => x.endsWith('.mpr')); return f ? path.join(project, f) : ''; } catch { return ''; } }
 
 export function execModel({ project, script, mxcli, ledgerFile, run = defaultRun, layout = true }) {
-  const ledger = new Ledger(ledgerFile || path.join(project, '.icx/ledger.jsonl'));
+  const ledger = new Ledger(ledgerFile || statePath(project, 'ledger.jsonl'));
   const mpr = findMpr(project); const name = path.basename(script);
   const done = (code, ok, reason, out, extra = {}) => { ledger.add({ type: 'exec', script: name, ok, reason, code, ...extra }); return { code, ok, reason, out: out.slice(-4000), ...extra }; };
   const layoutAfter = () => {
@@ -63,7 +64,7 @@ export function execModel({ project, script, mxcli, ledgerFile, run = defaultRun
     if (relative.startsWith('..') || path.isAbsolute(relative) || !/\.mdl$/i.test(relative)) return done(6, false, 'Use an MDL script inside this project.', '');
     let stage;
     try {
-      const state = JSON.parse(fs.readFileSync(path.join(project, '.icx/state.json'), 'utf8').replace(/^\uFEFF/, ''));
+      const state = JSON.parse(fs.readFileSync(statePath(project, 'state.json'), 'utf8').replace(/^\uFEFF/, ''));
       stage = state.stages?.find(s => s.status === 'running')?.id;
     } catch { /* No runnable lifecycle stage. */ }
     if (!['5', '6', 'D', 'E'].includes(String(stage))) return done(6, false, 'Model writes require a running build, test repair, defect or change stage.', '');

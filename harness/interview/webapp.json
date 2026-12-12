@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "type": "webapp",
+  "label": "Web application",
+  "need": { "S01": "R", "S02": "R", "S03": "R", "S04": "R", "S05": "R", "S06": "R", "S07": "R", "S08": "O", "S09": "R", "S10": "R", "S11": "R", "SX": "R", "WR": "R", "SL": "R" },
+  "fields": {
+    "S10.runtime": { "skip": true }
+  },
+  "sections": [
+    {
+      "id": "WR", "title": "Run and test entry", "authored": true,
+      "ask": "How the app is started and tried out, so that tests can drive it.",
+      "fields": [
+        { "id": "WR.start", "type": "text", "required": true, "ask": "The command that starts the app and the address it opens on." },
+        { "id": "WR.login", "type": "text", "required": true, "ask": "Test accounts: user names and roles only, never passwords. Or 'no login'." },
+        { "id": "WR.browsers", "type": "text", "required": true, "ask": "Browsers and screen sizes that must work." }
+      ]
+    }
+  ]
+}

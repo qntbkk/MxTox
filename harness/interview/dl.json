@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "type": "dl",
+  "label": "Deep learning model",
+  "need": { "S01": "R", "S02": "O", "S03": "R", "S04": "R", "S05": "R", "S06": "O", "S09": "R", "S10": "R", "S11": "R", "SX": "R", "ML": "R", "DL": "R", "SL": "R" },
+  "reword": {
+    "S02": "Who or what consumes the predictions.",
+    "S03": "The pipeline steps in order: data in, preparation, training, evaluation, delivery.",
+    "S04": "Rules and thresholds, including the metric thresholds that count as good enough.",
+    "S05": "The data: files or tables, their format, the unit of one sample and the labels.",
+    "S06": "Only when a person works with a report layout or a screen."
+  },
+  "fields": {
+    "S02.rows": { "ask": "One row per consumer: who or what, about how many, what they do with the predictions." },
+    "S03.rows": { "ask": "One row per pipeline step in order. who = the person or program that runs it, state_after = what exists afterwards." },
+    "S05.things": { "ask": "One row per dataset: name, its fields or channels (array of names), how it relates to the others." },
+    "S10.concurrent": { "skip": true },
+    "S10.languages": { "skip": true },
+    "S10.phone": { "skip": true },
+    "S10.runtime": { "required": true }
+  },
+  "sections": [
+    {
+      "id": "ML", "title": "Target, metric and validation", "authored": true,
+      "ask": "What is predicted, how success is measured and how the model is tested fairly.",
+      "fields": [
+        { "id": "ML.target", "type": "text", "required": true, "ask": "What is predicted and for whom: the target and how it is defined." },
+        { "id": "ML.metric", "type": "text", "required": true, "ask": "The metric that matches the business goal, with the value that counts as good enough." },
+        { "id": "ML.baseline", "type": "text", "required": true, "ask": "The baseline to beat: a simple rule, the current method or the majority class." },
+        { "id": "ML.split", "type": "text", "required": true, "ask": "How train, validation and test data are cut, and which columns could leak the answer." }
+      ]
+    },
+    {
+      "id": "DL", "title": "Hardware, framework and reproducibility", "authored": true,
+      "ask": "What the network is trained and run on, and what must reproduce.",
+      "fields": [
+        { "id": "DL.hardware", "type": "text", "required": true, "ask": "Hardware available: GPU model or CPU only, and memory." },
+        { "id": "DL.framework", "type": "text", "required": true, "ask": "Framework and version." },
+        { "id": "DL.seed", "type": "text", "required": true, "ask": "Seeds and determinism: what must reproduce exactly." },
+        { "id": "DL.limits", "type": "text", "required": true, "ask": "Limits on latency, model size and training time." }
+      ]
+    }
+  ]
+}

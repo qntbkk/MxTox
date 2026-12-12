@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "type": "altair",
+  "label": "Altair AI Studio process",
+  "need": { "S01": "R", "S02": "O", "S03": "R", "S04": "R", "S05": "R", "S06": "O", "S09": "R", "S10": "R", "S11": "R", "SX": "R", "AL": "R", "SL": "R" },
+  "reword": {
+    "S02": "Who or what consumes the result of the process.",
+    "S03": "The process steps in order: what goes in, what each step does, what comes out.",
+    "S04": "Rules and tolerances, each with its number.",
+    "S05": "The data that goes in and out: tables or files, their columns and how they join.",
+    "S06": "Only when a person works with a report layout or a screen."
+  },
+  "fields": {
+    "S02.rows": { "ask": "One row per consumer: who or what, about how many, what they do with the result." },
+    "S03.rows": { "ask": "One row per process step in order. who = the operator or program that runs it, state_after = what the data looks like afterwards." },
+    "S05.things": { "ask": "One row per table or file: name, its columns (array of names), how it joins to the others." },
+    "S10.concurrent": { "skip": true },
+    "S10.languages": { "skip": true },
+    "S10.phone": { "skip": true },
+    "S10.runtime": { "required": true }
+  },
+  "sections": [
+    {
+      "id": "AL", "title": "Parity with the original", "authored": true,
+      "ask": "What the process must match and how closely.",
+      "fields": [
+        { "id": "AL.original", "type": "text", "required": true, "ask": "The Python original or the current process to match (file names), or 'none'." },
+        { "id": "AL.tolerance", "type": "text", "required": true, "ask": "Tolerance for 'the same numbers' (for example an absolute difference)." },
+        { "id": "AL.operators", "type": "text", "required": true, "ask": "Operators and extensions that may be used, or 'core operators only'." }
+      ]
+    }
+  ]
+}

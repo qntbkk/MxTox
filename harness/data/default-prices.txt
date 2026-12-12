@@ -1,0 +1,12 @@
+Claude
+Model Context Size Class Total Input
+(per 1M tokens) € Total Output
+(per 1M tokens) € Cache Read
+(per 1M tokens) € Cache Write 5m
+(per 1M tokens) € Cache Write 1h
+(per 1M tokens) €
+claude-fable-5-2 ≤ 200k 6.960 34.800 0.174 8.700 13.920
+claude-haiku-5-5 lte_100k 0.087 0.435 0.009 0.109 0.174
+claude-haiku-5-5 gt_100k 0.435 2.175 0.044 0.544 0.870
+claude-opus-5-5 ≤ 200k 3.480 17.400 0.174 4.350 6.960
+claude-sonnet-5-5 ≤ 200k 1.740 8.700 0.087 2.175 3.480

@@ -75,7 +75,7 @@ test('exec lays out the touched modules after a successful write and records it;
   const r = execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: exe, run: fake.run });
   assert.equal(r.code, 0); assert.match(r.out, /Laid out Shop/);
   assert.ok(fake.calls.some(c => c.startsWith('layout flows') && c.includes('--module Shop') && !c.includes('--dry-run')));
-  const ledger = new Ledger(path.join(d, '.icx/ledger.jsonl')).all();
+  const ledger = new Ledger(path.join(d, '.mxtox/ledger.jsonl')).all();
   assert.deepEqual(ledger.map(e => e.type), ['layout', 'exec']);
   const failing = fakeMxcli(); const run = (exe2, args) => args[0] === 'exec' ? { code: 1, out: 'bad' } : failing.run(exe2, args);
   assert.equal(execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: exe, run }).code, 6);
@@ -153,7 +153,7 @@ test('gate 3 needs the design reference and widget plan; gate 5 fails on model-q
   assert.ok(runGate({ root: d, stage: '3', type: 'mendix', record: false }).findings.some(f => f.rule === 'WGT001'));
   plan(d, [ROW()]);
   assert.ok(!runGate({ root: d, stage: '3', type: 'mendix', record: false }).findings.some(f => /^(WGT|DES)/.test(f.rule)));
-  put(path.join(d, 'a.mpr'), 'x'); put(path.join(d, 'docs/progress/stage-5.md'), 'Build. '.repeat(50)); new Ledger(path.join(d, '.icx/ledger.jsonl')).add({ type: 'exec', ok: true });
+  put(path.join(d, 'a.mpr'), 'x'); put(path.join(d, 'docs/progress/stage-5.md'), 'Build. '.repeat(50)); new Ledger(path.join(d, '.mxtox/ledger.jsonl')).add({ type: 'exec', ok: true });
   const fake = fakeMxcli({ lint: { violations: [{ ruleId: 'MXTOX001', severity: 'warning', module: 'Shop', document: 'DS_Kpis', message: 'retrieve in loop' }, { ruleId: 'SEC001', severity: 'error', module: 'Shop', document: 'Order', message: 'no access rules' }] }, flows: 'Shop.ACT_A: 1 of 3 objects would move\nDry run: 1 flows would change.' });
   const g = runGate({ root: d, stage: '5', type: 'mendix', mxcli: 'mx', run: fake.run, record: false });
   const r = rules(g.findings);

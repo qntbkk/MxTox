@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { Ledger } from '../lib/ledger.mjs';
+import { encodePng } from '../lib/png.mjs';
 import { lintTree } from '../lib/lint.mjs';
 import { checkMatrix, parseMatrix } from '../lib/matrix.mjs';
 import { stampReview, checkReview, checkReviews } from '../lib/review.mjs';
@@ -22,16 +23,25 @@ import { LearnStore } from '../lib/learn.mjs';
 const harnessDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), `mxtox-${n}-`));
 const put = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
+// A small screenshot: a flat ground colour with an accent bar on top (enough for the look measurements of the design gate).
+const shot = (ground, accent, w = 600, h = 320) => { const px = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4; let c = y < 12 ? accent : ground; if (y >= 40 && y < h - 20 && ((x >> 4) & 1) && ((y >> 4) & 1)) { const k = ground[0] + ground[1] + ground[2] > 384 ? -60 : 40; c = [Math.max(0, Math.min(255, ground[0] + k)), Math.max(0, Math.min(255, ground[1] + k)), Math.max(0, Math.min(255, ground[2] + k))]; } px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; } return Buffer.from(encodePng(w, h, px)); };
+const NAVY = [13, 16, 53], TEAL = [0, 224, 176], LIGHT = [246, 246, 243];
 const PLAN = 'Plan: build the importer, test it with real CSV files, document it. '.repeat(8);
 const traceRow = (id, acc, model, tst) => `| ${id} | text | ${acc} | ${model} | ${tst} |\n`;
 const HEAD = '| Req | Requirement | Acceptance | Model | Test |\n|---|---|---|---|---|\n';
 /** 0.7.0 stage 3 artefacts: design reference (prototype with theme tokens, screenshot, DESIGN.md) and a widget plan. */
 const designReady = (d) => {
   put(path.join(d, 'docs/design/prototype/index.html'), '<style>:root{--mxt-brand:#0a6;--mxt-ground:#fff;--mxt-surface:#fafafa;--mxt-ink:#111;--mxt-line:#ddd;--mxt-font:Inter;--mxt-radius:6px}</style>');
-  put(path.join(d, 'docs/design/screens/orders.png'), 'png');
+  put(path.join(d, 'docs/design/screens/orders.png'), shot(NAVY, TEAL));
   put(path.join(d, 'docs/design/DESIGN.md'), '## Visual direction\nCalm.\n## Design tokens\n:root\n## Screens\n| orders.png | Orders.Order_Overview | User |\n');
   put(path.join(d, 'docs/progress/widget-plan.json'), JSON.stringify({ widgets: [{ need: 'Order list', screens: ['Orders'], widget: 'Data grid 2', widgetId: 'com.mendix.widget.web.datagrid.Datagrid', source: 'platform', status: 'installed' }] }));
+  // the design specifications (stage 3 onwards): measured facts, one component section per screen, and the independent review of them
+  put(path.join(d, 'docs/design/MEASURED.md'), '# Measured facts of the mockups\n');
+  put(path.join(d, 'docs/design/COMPONENTS.md'), '# Component specification\n\n## Screen: orders.png -> Orders.Order_Overview\n| # | Region (position, size) | Component | Realised by | Data | States |\n|---|---|---|---|---|---|\n| 1 | top band, 64 px | Page title | layout header | session | - |\n| 2 | content, 900 x 390 px | Order list | Data grid 2 | Order | empty: no orders |\n| 3 | right column, 300 px | Status chips | theme class dw-chip | Order | open / closed |\n');
+  specStamp(d);
 };
+// the review of the design specifications covers docs/design, the widget plan and the build plan: stamp again after one of them changed
+const specStamp = (d) => { const L = layout(d, 'mendix'); stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer: 'mxtox-mendix-spec-reviewer', verdict: 'PASS', role: 'specreview', model: 'claude-fable-5-2' }); };
 
 const MODELS = { correctness: 'claude-opus-5-5', adversarial: 'claude-fable-5-2', security: 'claude-sonnet-5-5', design: 'claude-opus-5-5' };
 const reviewAll = (d, type = 'generic', roles = ['correctness', 'adversarial', 'security']) => { const L = layout(d, type); for (const role of roles) stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer: 'r-' + role, verdict: 'PASS', role, model: MODELS[role] }); };
@@ -192,7 +202,7 @@ test('web Mendix readiness checks the evidence specific to each early stage', ()
     put(file, headings.map(h => `## ${h}\n- REQ-01: Submit an order and check the status in the Orders view for this role.\n`).join('\n'));
     if (stage === '4') {
       assert.ok(gate().findings.some(f => f.rule === 'READY003'));
-      put(path.join(d, 'docs/progress/build-plan.md'), '## Module: Orders\nCreate order flow after identity setup and run the status acceptance check.');
+      put(path.join(d, 'docs/progress/build-plan.md'), '## Module: Orders\nCreate order flow after identity setup and run the status acceptance check.'); specStamp(d);
     }
     assert.equal(gate().status, 'PASS', stage);
   }
@@ -222,6 +232,43 @@ test('gate generic: rounds (E4) need trace, fresh review; U and G artefacts', ()
   assert.equal(runGate({ root: d, stage: 'ZZ', type: 'generic' }).findings[0].rule, 'GATE000');
 });
 
+test('gate generic stage U/G: more screenshots than ui_max_screens fails (UI004), a mobile shot on a desktop task warns (UI005)', () => {
+  const run = (d, stage = 'U') => runGate({ root: d, stage, type: 'generic' });
+  const shots = (d, dir, names) => { for (const n of names) put(path.join(d, dir, n), 'x'); put(path.join(d, dir, 'manifest.json'), JSON.stringify(names.map(n => ({ file: n, title: n.replace(/\.png$/, '') })))); };
+  const six = ['home.png', 'list.png', 'detail.png', 'edit.png', 'report.png', 'admin.png'];
+  const d = generic(); reviewAll(d, 'generic', ['correctness', 'adversarial']);
+
+  // no task.json at all: the engine default of 10 applies, 6 shots are fine
+  shots(d, 'screens/run-1', six); assert.equal(run(d).status, 'PASS');
+  // the operator set "Maximum screenshots" to 5: the sixth shot is an error that says how many to drop
+  put(path.join(d, 'task.json'), JSON.stringify({ ui_max_screens: 5, ui_viewports: 'desktop' }));
+  let r = run(d); assert.equal(r.status, 'FAIL');
+  const f4 = r.findings.find(f => f.rule === 'UI004'); assert.ok(f4 && f4.severity === 'error' && /6 screenshots/.test(f4.message) && /is 5\b/.test(f4.message) && /drop 1\b/.test(f4.message), JSON.stringify(f4));
+  // exactly the limit passes; the limit is read from the latest run only
+  shots(d, 'screens/run-2', six.slice(0, 5)); assert.equal(run(d).status, 'PASS');
+  // a task.json without the key or with a nonsense value falls back to 10
+  put(path.join(d, 'task.json'), JSON.stringify({ ui_max_screens: 0 })); shots(d, 'screens/run-3', [...six, 'a1.png', 'a2.png', 'a3.png', 'a4.png']); assert.equal(run(d).status, 'PASS');
+  shots(d, 'screens/run-4', [...six, 'a1.png', 'a2.png', 'a3.png', 'a4.png', 'a5.png']); assert.ok(run(d).findings.some(f => f.rule === 'UI004' && /is 10\b/.test(f.message)));
+  // a manifest entry whose file is missing is not a screenshot (the engine does not count it either)
+  put(path.join(d, 'task.json'), JSON.stringify({ ui_max_screens: 2 }));
+  put(path.join(d, 'screens/run-5/a.png'), 'x'); put(path.join(d, 'screens/run-5/manifest.json'), JSON.stringify([{ file: 'a.png' }, { file: 'gone-1.png' }, { file: 'gone-2.png' }])); assert.equal(run(d).status, 'PASS');
+
+  // UI005: a mobile shot when the task asks for desktop only is a warning, never a failure
+  put(path.join(d, 'task.json'), JSON.stringify({ ui_max_screens: 10, ui_viewports: 'desktop' }));
+  shots(d, 'screens/run-6', ['home.png', 'home-mobile.png']);
+  r = run(d); assert.equal(r.status, 'PASS'); const f5 = r.findings.find(f => f.rule === 'UI005'); assert.ok(f5 && f5.severity === 'warning' && /home-mobile\.png/.test(f5.message), JSON.stringify(r.findings));
+  put(path.join(d, 'task.json'), JSON.stringify({ ui_max_screens: 10, ui_viewports: 'desktop,mobile' })); assert.ok(!run(d).findings.some(f => f.rule === 'UI005'));
+  put(path.join(d, 'task.json'), JSON.stringify({ ui_max_screens: 10, ui_viewports: 'mobile' })); assert.ok(!run(d).findings.some(f => f.rule === 'UI005'));
+  put(path.join(d, 'task.json'), JSON.stringify({ ui_max_screens: 10 })); shots(d, 'screens/run-7', ['home.png', 'summary.png']); assert.ok(!run(d).findings.some(f => f.rule === 'UI005'), 'a page named summary is not a mobile shot');
+
+  // stage G: the release screenshots follow the same limit (only when release/screens exists)
+  put(path.join(d, 'USER-GUIDE.md'), 'Guide. '.repeat(100)); put(path.join(d, 'release/FINAL-TEST.md'), '# Final\nResult: 5 PASS, 0 FAIL\n'); put(path.join(d, 'release/RELEASE-NOTES.md'), 'Release notes for this version of the product.' + ' x'.repeat(20));
+  put(path.join(d, 'task.json'), JSON.stringify({ ui_max_screens: 3 }));
+  assert.equal(run(d, 'G').status, 'PASS');
+  shots(d, 'release/screens', six.slice(0, 4)); r = run(d, 'G'); assert.equal(r.status, 'FAIL'); assert.ok(r.findings.some(f => f.rule === 'UI004' && /release\/screens\/manifest\.json lists 4 /.test(f.message)), JSON.stringify(r.findings));
+  shots(d, 'release/screens', six.slice(0, 3)); assert.equal(run(d, 'G').status, 'PASS');
+});
+
 test('gate mendix: handover, build plan, exec ledger, acceptance report, review', () => {
   const d = tmp('gm'); const stage = (id) => runGate({ root: d, stage: id, type: 'mendix' });
   assert.equal(stage('P').status, 'FAIL'); put(path.join(d, 'source/requirements.md'), 'x'); put(path.join(d, 'docs/progress/stage-P.md'), 'Kickoff notes. '.repeat(20)); assert.equal(stage('P').status, 'PASS');
@@ -231,15 +278,22 @@ test('gate mendix: handover, build plan, exec ledger, acceptance report, review'
   put(path.join(d, 'docs/progress/build-plan.md'), '## Module: Orders\n'); assert.ok(stage('4').findings.some(f => f.rule === 'WGT001'));
   designReady(d); assert.equal(stage('4').status, 'PASS');
   put(path.join(d, 'mdl/o.mdl'), 'create entity Orders.Order;'); put(path.join(d, 'tests/acc.mjs'), '// AC-01'); put(path.join(d, 'docs/progress/stage-5.md'), 'Build. '.repeat(50));
-  const s5 = stage('5'); assert.deepEqual(s5.findings.map(f => f.rule), ['EXEC001', 'REV000', 'REV000', 'REV007', 'REV008']);
-  new Ledger(path.join(d, '.icx/ledger.jsonl')).add({ type: 'exec', ok: true, script: 'a.mdl' });
-  reviewAll(d, 'mendix', ['correctness', 'adversarial', 'module-Orders']); { const L = layout(d, 'mendix'); stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer: 'r', verdict: 'PASS', role: 'module-Orders', model: 'claude-opus-5-5' }); }
+  const s5 = stage('5'); assert.deepEqual(s5.findings.map(f => f.rule), ['EXEC001', 'DSG001', 'REV000', 'REV000', 'REV000', 'REV007', 'REV008']);
+  new Ledger(path.join(d, '.mxtox/ledger.jsonl')).add({ type: 'exec', ok: true, script: 'a.mdl' });
+  // a built page that still wears the default light look does not follow the dark design, and says why
+  put(path.join(d, 'docs/design/built/Order_Overview-1440.png'), shot(LIGHT, [38, 74, 229]));
+  const off = stage('5').findings.find(f => f.rule === 'DSG003'); assert.ok(off && /ground colour/.test(off.message) && off.message.includes('Orders.Order_Overview'));
+  put(path.join(d, 'docs/design/built/Order_Overview-1440.png'), shot([17, 20, 58], [0, 215, 170]));
+  assert.ok(!stage('5').findings.some(f => /^DSG/.test(f.rule)));
+  reviewAll(d, 'mendix', ['correctness', 'adversarial', 'design', 'module-Orders']); { const L = layout(d, 'mendix'); stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer: 'r', verdict: 'PASS', role: 'module-Orders', model: 'claude-opus-5-5' }); }
   assert.equal(stage('5').status, 'PASS');
   put(path.join(d, 'docs/progress/stage-6.md'), 'Test. '.repeat(50));
   assert.equal(stage('6').findings[0].rule, 'TEST001');
   put(path.join(d, 'tests/results/acceptance.xml'), '<testsuite>' + '<testcase name="AC-01"/>'.repeat(3) + '<testcase name="x"><skipped/></testcase></testsuite>');
   assert.equal(runGate({ root: d, stage: '6', type: 'mendix', minTests: 5 }).findings[0].rule, 'TEST003');
-  assert.ok(runGate({ root: d, stage: '6', type: 'mendix', minTests: 3 }).findings.some(f => /design/.test(f.message)));
+  // the design stamp given at stage 5 is still fresh (nothing built changed), so stage 6 asks only for what is missing
+  assert.ok(!runGate({ root: d, stage: '6', type: 'mendix', minTests: 3 }).findings.some(f => f.message.includes('[design]')));
+  assert.ok(runGate({ root: d, stage: '6', type: 'mendix', minTests: 3 }).findings.some(f => f.message.includes('[security]')));
   reviewAll(d, 'mendix', ['security', 'design']);
   assert.equal(runGate({ root: d, stage: '6', type: 'mendix', minTests: 3 }).status, 'PASS');
   const engineTest = () => runGate({ root: d, stage: '6', type: 'mendix', minTests: 3, engine: true });
@@ -257,7 +311,7 @@ test('gate mendix: handover, build plan, exec ledger, acceptance report, review'
 
 test('gate mendix: mxcli lint problems fail the gate (injected runner)', () => {
   const d = tmp('gl'); put(path.join(d, 'a.mpr'), 'x'); put(path.join(d, 'docs/progress/stage-M.md'), 'x'); put(path.join(d, 'docs/progress/TRACE.md'), HEAD + traceRow('REQ-01', 'Given a new order the status is Open', 'x', 'y'));
-  put(path.join(d, 'docs/progress/stage-5.md'), 'Build. '.repeat(50)); new Ledger(path.join(d, '.icx/ledger.jsonl')).add({ type: 'exec', ok: true });
+  put(path.join(d, 'docs/progress/stage-5.md'), 'Build. '.repeat(50)); new Ledger(path.join(d, '.mxtox/ledger.jsonl')).add({ type: 'exec', ok: true });
   const bad = runGate({ root: d, stage: '5', type: 'mendix', mxcli: 'mxcli', run: () => ({ code: 1, out: 'SEC001 error: entity without access rule' }) });
   assert.ok(bad.findings.some(f => f.rule === 'MXL001' && /SEC001/.test(f.message)));
 });
@@ -271,7 +325,7 @@ test('exec: check failure exit 4 leaves the model alone, lint rise exit 5 (appli
   assert.equal(r.code, 5); assert.deepEqual(calls.slice(0, 3), ['check', 'exec', 'lint']); assert.ok(calls.includes('layout'), 'an applied write is laid out even when lint rose');
   r = execModel({ project: d, script: path.join(d, 's.mdl'), mxcli: fakeExe, run: mk({}) }); assert.equal(r.code, 0);
   assert.equal(execModel({ project: d, script: path.join(d, 'nope.mdl'), mxcli: fakeExe, run: mk({}) }).code, 6);
-  const ev = new Ledger(path.join(d, '.icx/ledger.jsonl')).all().filter(e => e.type === 'exec'); assert.deepEqual(ev.map(e => e.ok), [false, true, true, false]);   // a lint rise is an applied write: the gate's lint judges it
+  const ev = new Ledger(path.join(d, '.mxtox/ledger.jsonl')).all().filter(e => e.type === 'exec'); assert.deepEqual(ev.map(e => e.ok), [false, true, true, false]);   // a lint rise is an applied write: the gate's lint judges it
   assert.match(ev[1].reason, /do NOT run this script again/i);
 });
 
@@ -346,7 +400,7 @@ test('cross-review: every role needs its own fresh stamp and at least 2 differen
 });
 
 test('per-module review (Mendix stage 5): a module without a clean PASS stamp blocks the gate', () => {
-  const d = tmp('pm'); const L = layout(d, 'mendix'); put(L.trace, HEAD);
+  const d = tmp('pm'); const L = layout(d, 'mendix'); put(L.trace, HEAD); put(path.join(d, 'mdlsource/10-orders.mdl'), 'CREATE ENTITY Orders.Order;\n');
   const chk = () => checkReviews({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, roles: [], modules: ['Orders'] }).map(f => f.rule);
   assert.deepEqual(chk(), ['REV008']);
   stampReview({ file: L.review, traceFile: L.trace, treeDirs: L.treeDirs, excludePrefix: L.excludePrefix, reviewer: 'm', verdict: 'FAIL', blockers: 1, role: 'module-Orders', model: 'claude-opus-5-5' }); assert.deepEqual(chk(), ['REV009']);
